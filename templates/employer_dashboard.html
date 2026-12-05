@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}Beranda{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Halo, {{ current_user.name }} 👋</h1>
+    <p class="muted">Kelola lowongan dan pelamar Anda.</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{{ url_for('workers') }}">Cari Tukang</a>
+    <a class="btn btn-primary" href="{{ url_for('job_new') }}">+ Pasang Lowongan</a>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><span>{{ stats.open }}</span>Lowongan dibuka</div>
+  <div class="stat"><span>{{ stats.apps }}</span>Total pelamar</div>
+  <div class="stat highlight"><span>{{ stats.pending }}</span>Menunggu ditinjau</div>
+</div>
+
+<h2 class="section-title">Lowongan saya</h2>
+{% if jobs %}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Pekerjaan</th><th>Kota</th><th>Pelamar</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for j in jobs %}
+    <tr>
+      <td><strong>{{ j.title }}</strong><br><small class="muted">{{ j.category }}</small></td>
+      <td>{{ j.city }}</td>
+      <td>{{ j.n_apps }}{% if j.n_pending %} <span class="badge badge-pending">{{ j.n_pending }} baru</span>{% endif %}</td>
+      <td>{{ status_badge(j.status) }}</td>
+      <td class="right"><a class="btn btn-ghost btn-sm" href="{{ url_for('job_detail', job_id=j.id) }}">Kelola</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">
+  <p>Anda belum memasang lowongan.</p>
+  <a class="btn btn-primary" href="{{ url_for('job_new') }}">Pasang lowongan pertama</a>
+</div>
+{% endif %}
+{% endblock %}

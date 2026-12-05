@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Ubah Lowongan' if editing else 'Pasang Lowongan' }}{% endblock %}
+{% block content %}
+<div class="panel narrow">
+  <h1>{{ 'Ubah lowongan' if editing else 'Pasang lowongan baru' }}</h1>
+  <p class="muted">Jelaskan pekerjaan sejelas mungkin agar pekerja yang tepat melamar.</p>
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Judul pekerjaan<input name="title" value="{{ job.title or '' }}" placeholder="mis. Perbaikan pipa bocor di kamar mandi" required></label>
+    <div class="grid-2">
+      <label>Kategori
+        <select name="category" required>
+          <option value="">— pilih —</option>
+          {% for c in CATEGORIES %}<option {{ 'selected' if job.category == c }}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Tanggal mulai<input type="date" name="start_date" value="{{ job.start_date or '' }}"></label>
+      <label>Kota<input name="city" value="{{ job.city or '' }}" required></label>
+      <label>Alamat / area <small class="muted">(opsional)</small><input name="address" value="{{ job.address or '' }}" placeholder="mis. Kec. Coblong"></label>
+      <label>Upah / anggaran (Rp)<input name="budget" inputmode="numeric" value="{{ job.budget or '' }}" placeholder="kosongkan jika bisa nego"></label>
+      <label>Satuan
+        <select name="budget_unit">
+          {% for u in RATE_UNITS %}<option {{ 'selected' if job.budget_unit == u }}>{{ u }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>Deskripsi pekerjaan<textarea name="description" rows="6" required placeholder="Apa yang perlu dikerjakan, durasi, jam kerja, fasilitas (makan, menginap), dsb.">{{ job.description or '' }}</textarea></label>
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{{ url_for('job_detail', job_id=job.id) if editing else url_for('dashboard') }}">Batal</a>
+      <button class="btn btn-primary">{{ 'Simpan perubahan' if editing else 'Publikasikan' }}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Profil{% endblock %}
+{% block content %}
+<div class="panel narrow">
+  <h1>Profil saya</h1>
+  <p class="muted">{{ ROLE_LABELS[current_user.role] }} · {{ current_user.email }}</p>
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid-2">
+      <label>Nama lengkap<input name="name" value="{{ current_user.name }}" required></label>
+      <label>Nomor HP / WhatsApp<input name="phone" value="{{ current_user.phone }}" required></label>
+      <label>Kota<input name="city" value="{{ current_user.city }}" required></label>
+    </div>
+
+    {% if wp %}
+    <h3>Profil pekerja</h3>
+    <div class="grid-2">
+      <label>Bidang keahlian
+        <select name="category">
+          {% for c in CATEGORIES %}<option {{ 'selected' if wp.category == c }}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Pengalaman (tahun)<input type="number" min="0" max="60" name="experience_years" value="{{ wp.experience_years }}"></label>
+      <label>Tarif (Rp)<input name="rate" inputmode="numeric" value="{{ wp.rate or '' }}" placeholder="mis. 150000"></label>
+      <label>Satuan
+        <select name="rate_unit">
+          {% for u in RATE_UNITS %}<option {{ 'selected' if wp.rate_unit == u }}>{{ u }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label>Keahlian <small class="muted">(pisahkan dengan koma)</small><input name="skills" value="{{ wp.skills }}" placeholder="mis. pasang keramik, cor beton, plester dinding"></label>
+    <label>Tentang saya<textarea name="bio" rows="4" placeholder="Ceritakan pengalaman kerja, jam kerja yang bisa, dsb.">{{ wp.bio }}</textarea></label>
+    <label class="check"><input type="checkbox" name="available" {{ 'checked' if wp.available }}> Saya sedang tersedia untuk bekerja</label>
+    {% endif %}
+
+    <h3>Ganti kata sandi <small class="muted">(opsional)</small></h3>
+    <div class="grid-2">
+      <label>Kata sandi lama<input type="password" name="current_password" autocomplete="current-password"></label>
+      <label>Kata sandi baru<input type="password" name="new_password" minlength="6" autocomplete="new-password"></label>
+    </div>
+    <div class="form-actions">
+      {% if wp %}<a class="btn btn-ghost" href="{{ url_for('worker_detail', worker_id=current_user.id) }}">Lihat profil publik</a>{% endif %}
+      <button class="btn btn-primary">Simpan</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

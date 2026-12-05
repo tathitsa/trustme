@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, post_button with context %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_jobs') }}">← Kembali ke daftar lowongan</a></p>
+
+<div class="page-head">
+  <div>
+    <h1>{{ job.title }}</h1>
+    <p class="meta"><span class="tag">{{ job.category }}</span> {{ status_badge(job.status) }} · oleh
+      <a href="{{ url_for('admin_user', user_id=job.employer_id) }}">{{ job.employer_name }}</a> ({{ job.employer_phone }}) · dibuat {{ job.created_at[:10] }}</p>
+  </div>
+  <div class="actions">
+    {{ post_button(url_for('admin_job_toggle', job_id=job.id), 'Tutup lowongan' if job.status == 'open' else 'Buka kembali', 'btn-secondary') }}
+    {{ post_button(url_for('admin_job_delete', job_id=job.id), 'Hapus', 'btn-danger', confirm='Hapus lowongan ini beserta semua lamarannya?', fields={}) }}
+  </div>
+</div>
+
+<div class="detail">
+  <section class="panel">
+    <h2 class="panel-title">Pelamar ({{ applicants|length }})</h2>
+    {% if applicants %}
+    <div class="table-wrap flat">
+    <table class="table compact">
+      <thead><tr><th>Pekerja</th><th>Pesan</th><th>Status</th><th>Ubah status</th></tr></thead>
+      <tbody>
+      {% for a in applicants %}
+      <tr>
+        <td><a href="{{ url_for('admin_user', user_id=a.worker_id) }}"><strong>{{ a.name }}</strong></a><br><small class="muted">{{ a.category }} · {{ a.city }} · {{ a.phone }}</small></td>
+        <td><small class="prewrap">{{ a.message or '—' }}</small></td>
+        <td>{{ status_badge(a.status) }}</td>
+        <td class="nowrap">
+          {% for key, label in APP_STATUS_LABELS.items() if key != a.status %}
+            {{ post_button(url_for('admin_application_status', app_id=a.id), label, fields={'status': key}) }}
+          {% endfor %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">Belum ada pelamar.</p>{% endif %}
+  </section>
+
+  <aside class="panel">
+    <h3 class="mt0">Ubah lowongan</h3>
+    <form method="post" class="form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Judul<input name="title" value="{{ job.title }}" required></label>
+      <label>Kategori
+        <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if job.category == c }}>{{ c }}</option>{% endfor %}</select>
+      </label>
+      <div class="grid-2">
+        <label>Kota<input name="city" value="{{ job.city }}" required></label>
+        <label>Area<input name="address" value="{{ job.address }}"></label>
+        <label>Upah (Rp)<input name="budget" inputmode="numeric" value="{{ job.budget or '' }}"></label>
+        <label>Satuan
+          <select name="budget_unit">{% for u in RATE_UNITS %}<option {{ 'selected' if job.budget_unit == u }}>{{ u }}</option>{% endfor %}</select>
+        </label>
+      </div>
+      <label>Tanggal mulai<input type="date" name="start_date" value="{{ job.start_date }}"></label>
+      <label>Deskripsi<textarea name="description" rows="5" required>{{ job.description }}</textarea></label>
+      <button class="btn btn-primary btn-block">Simpan</button>
+    </form>
+  </aside>
+</div>
+{% endblock %}

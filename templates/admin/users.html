@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager, role_badge, post_button with context %}
+{% block title %}Kelola Pengguna{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Pengguna</h1><p class="muted">Pencari tukang, pekerja, dan administrator.</p></div>
+  <div class="actions">
+    <a class="btn btn-ghost" href="{{ url_for('admin_export', kind='pengguna') }}">⬇ CSV</a>
+    <a class="btn btn-primary" href="{{ url_for('admin_user_new') }}">+ Tambah pengguna</a>
+  </div>
+</div>
+
+<div class="tabs">
+  {% for key, label in [('', 'Semua'), ('worker', 'Pekerja'), ('employer', 'Pencari Tukang'), ('admin', 'Admin')] %}
+  <a class="{{ 'active' if role == key }}" href="{{ url_for('admin_users', role=key, status=status, q=q) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<form class="filters filters-admin" method="get">
+  <input type="hidden" name="role" value="{{ role }}">
+  <input name="q" value="{{ q }}" placeholder="Cari nama, email, no HP, kota">
+  <select name="status">
+    <option value="">Semua status</option>
+    <option value="active" {{ 'selected' if status == 'active' }}>Aktif</option>
+    <option value="inactive" {{ 'selected' if status == 'inactive' }}>Nonaktif</option>
+  </select>
+  <button class="btn btn-primary">Cari</button>
+  {% if q or status %}<a class="btn btn-ghost" href="{{ url_for('admin_users', role=role) }}">Reset</a>{% endif %}
+</form>
+
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Nama</th><th>Kontak</th><th>Peran</th><th class="num">Aktivitas</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+  <tr class="{{ 'row-muted' if not u.active }}">
+    <td><a href="{{ url_for('admin_user', user_id=u.id) }}"><strong>{{ u.name }}</strong></a><br><small class="muted">{{ u.city }} · daftar {{ u.created_at[:10] }}</small></td>
+    <td><small>{{ u.email }}<br>{{ u.phone }}</small></td>
+    <td>{{ role_badge(u.role) }}{% if u.category %}<br><small class="muted">{{ u.category }}</small>{% endif %}</td>
+    <td class="num"><small>
+      {% if u.role == 'employer' %}{{ u.n_jobs }} lowongan{% elif u.role == 'worker' %}{{ u.n_apps }} lamaran{% else %}—{% endif %}
+    </small></td>
+    <td>{% if u.active %}<span class="badge badge-accepted">Aktif</span>{% else %}<span class="badge badge-rejected">Nonaktif</span>{% endif %}</td>
+    <td class="right nowrap">
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('admin_user', user_id=u.id) }}">Detail</a>
+      {% if u.id != current_user.id %}
+        {{ post_button(url_for('admin_user_toggle', user_id=u.id), 'Nonaktifkan' if u.active else 'Aktifkan') }}
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted center">Tidak ada pengguna yang cocok.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ pager(pg) }}
+{% endblock %}

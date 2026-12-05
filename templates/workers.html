@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import worker_card %}
+{% block title %}Cari Tukang{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Cari tukang & pekerja</h1><p class="muted">{{ workers|length }} pekerja terdaftar</p></div></div>
+
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="Nama atau keahlian">
+  <select name="category">
+    <option value="">Semua bidang</option>
+    {% for c in CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
+  </select>
+  <input name="city" value="{{ city }}" placeholder="Kota">
+  <button class="btn btn-primary">Cari</button>
+  {% if q or category or city %}<a class="btn btn-ghost" href="{{ url_for('workers') }}">Reset</a>{% endif %}
+</form>
+
+{% if workers %}
+<div class="cards">{% for w in workers %}{{ worker_card(w) }}{% endfor %}</div>
+{% else %}
+<div class="empty"><p>Belum ada pekerja yang cocok. Coba <a href="{{ url_for('job_new') }}">pasang lowongan</a> agar pekerja melamar ke Anda.</p></div>
+{% endif %}
+{% endblock %}

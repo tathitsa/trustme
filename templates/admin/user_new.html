@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Tambah Pengguna{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_users') }}">← Kembali ke daftar pengguna</a></p>
+<div class="panel narrow">
+  <h1>Tambah pengguna</h1>
+  <p class="muted">Admin dapat membuat akun pencari tukang, pekerja, atau administrator lain.</p>
+  <form method="post" class="form" id="new-user">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid-2">
+      <label>Peran
+        <select name="role" required>
+          <option value="">— pilih —</option>
+          {% for key, label in ROLE_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if form.role == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="worker-only">Bidang keahlian
+        <select name="category">
+          {% for c in CATEGORIES %}<option {{ 'selected' if form.category == c }}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Nama lengkap<input name="name" value="{{ form.name or '' }}" required></label>
+      <label>Email<input type="email" name="email" value="{{ form.email or '' }}" required></label>
+      <label>Nomor HP<input name="phone" value="{{ form.phone or '' }}" required></label>
+      <label>Kota<input name="city" value="{{ form.city or '' }}" required></label>
+      <label>Kata sandi awal<input type="password" name="password" minlength="6" required autocomplete="new-password"></label>
+    </div>
+    <div class="form-actions">
+      <a class="btn btn-ghost" href="{{ url_for('admin_users') }}">Batal</a>
+      <button class="btn btn-primary">Buat akun</button>
+    </div>
+  </form>
+</div>
+<script>
+  (function () {
+    var f = document.getElementById('new-user'), role = f.elements.role, box = f.querySelector('.worker-only');
+    function sync() { box.style.display = role.value === 'worker' ? '' : 'none'; }
+    role.addEventListener('change', sync); sync();
+  })();
+</script>
+{% endblock %}

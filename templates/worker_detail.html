@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ w.name }}{% endblock %}
+{% block content %}
+{% if current_user.role == 'employer' %}<p><a href="{{ url_for('workers') }}">← Kembali ke daftar tukang</a></p>{% endif %}
+<div class="detail">
+  <article class="panel">
+    <div class="applicant-head">
+      <span class="avatar avatar-lg">{{ w.name[:1]|upper }}</span>
+      <div>
+        <h1>{{ w.name }}</h1>
+        <p class="meta"><span class="tag">{{ w.category }}</span> 📍 {{ w.city }}</p>
+      </div>
+      {% if w.available %}<span class="badge badge-accepted">Tersedia</span>{% else %}<span class="badge badge-closed">Sedang sibuk</span>{% endif %}
+    </div>
+    <dl class="facts">
+      <div><dt>Pengalaman</dt><dd>{{ w.experience_years }} tahun</dd></div>
+      <div><dt>Tarif</dt><dd>{% if w.rate %}{{ w.rate|rupiah }} {{ w.rate_unit }}{% else %}Bisa dinego{% endif %}</dd></div>
+      <div><dt>Pekerjaan diterima</dt><dd>{{ done }}</dd></div>
+      <div><dt>Bergabung</dt><dd>{{ w.created_at[:10] }}</dd></div>
+    </dl>
+    <h3>Keahlian</h3>
+    <p class="prewrap">{{ w.skills or '—' }}</p>
+    <h3>Tentang</h3>
+    <p class="prewrap">{{ w.bio or '—' }}</p>
+  </article>
+  <aside>
+    <div class="panel">
+      <h3>Kontak</h3>
+      {% if can_contact %}
+        <div class="contact">📞 <a href="tel:{{ w.phone }}">{{ w.phone }}</a><br>✉️ <a href="mailto:{{ w.email }}">{{ w.email }}</a></div>
+      {% else %}
+        <p class="muted small">Demi keamanan, kontak pekerja terbuka setelah Anda <strong>menerima</strong> lamarannya pada salah satu lowongan Anda.</p>
+        <a class="btn btn-primary btn-block" href="{{ url_for('job_new') }}">Pasang lowongan</a>
+      {% endif %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import job_card %}
+{% block title %}Cari Pekerjaan{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Cari pekerjaan</h1><p class="muted">{{ jobs|length }} lowongan dibuka</p></div></div>
+
+<form class="filters" method="get">
+  <input name="q" value="{{ q }}" placeholder="Kata kunci, mis. renovasi dapur">
+  <select name="category">
+    <option value="">Semua bidang</option>
+    {% for c in CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
+  </select>
+  <input name="city" value="{{ city }}" placeholder="Kota">
+  <button class="btn btn-primary">Cari</button>
+  {% if q or category or city %}<a class="btn btn-ghost" href="{{ url_for('jobs') }}">Reset</a>{% endif %}
+</form>
+
+{% if jobs %}
+<div class="cards">{% for j in jobs %}{{ job_card(j, j.id in applied) }}{% endfor %}</div>
+{% else %}
+<div class="empty"><p>Tidak ada lowongan yang cocok dengan pencarian Anda.</p></div>
+{% endif %}
+{% endblock %}

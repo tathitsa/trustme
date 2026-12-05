@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager, status_badge, post_button with context %}
+{% block title %}Kelola Lowongan{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Lowongan</h1><p class="muted">Semua lowongan dari seluruh pencari tukang.</p></div>
+  <div class="actions"><a class="btn btn-ghost" href="{{ url_for('admin_export', kind='lowongan') }}">⬇ CSV</a></div>
+</div>
+
+<div class="tabs">
+  {% for key, label in [('', 'Semua'), ('open', 'Dibuka'), ('closed', 'Ditutup')] %}
+  <a class="{{ 'active' if status == key }}" href="{{ url_for('admin_jobs', status=key, category=category, q=q) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<form class="filters filters-admin" method="get">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input name="q" value="{{ q }}" placeholder="Cari judul, kota, pemberi kerja">
+  <select name="category">
+    <option value="">Semua bidang</option>
+    {% for c in CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary">Cari</button>
+  {% if q or category %}<a class="btn btn-ghost" href="{{ url_for('admin_jobs', status=status) }}">Reset</a>{% endif %}
+</form>
+
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Lowongan</th><th>Pemberi kerja</th><th>Upah</th><th class="num">Pelamar</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for j in jobs %}
+  <tr>
+    <td><a href="{{ url_for('admin_job', job_id=j.id) }}"><strong>{{ j.title }}</strong></a><br><small class="muted">{{ j.category }} · {{ j.city }} · {{ j.created_at[:10] }}</small></td>
+    <td><a href="{{ url_for('admin_user', user_id=j.employer_id) }}">{{ j.employer_name }}</a></td>
+    <td><small>{% if j.budget %}{{ j.budget|rupiah }} {{ j.budget_unit }}{% else %}nego{% endif %}</small></td>
+    <td class="num">{{ j.n_apps }}{% if j.n_acc %} <small class="muted">({{ j.n_acc }} diterima)</small>{% endif %}</td>
+    <td>{{ status_badge(j.status) }}</td>
+    <td class="right nowrap">
+      {{ post_button(url_for('admin_job_toggle', job_id=j.id), 'Tutup' if j.status == 'open' else 'Buka') }}
+      {{ post_button(url_for('admin_job_delete', job_id=j.id), 'Hapus', 'btn-ghost danger-text', confirm='Hapus lowongan ini beserta semua lamarannya?') }}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted center">Tidak ada lowongan yang cocok.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ pager(pg) }}
+{% endblock %}

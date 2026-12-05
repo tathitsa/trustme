@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, role_badge, post_button with context %}
+{% block title %}{{ user.name }}{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('admin_users') }}">← Kembali ke daftar pengguna</a></p>
+
+<div class="page-head">
+  <div class="applicant-head">
+    <span class="avatar avatar-lg">{{ user.name[:1]|upper }}</span>
+    <div>
+      <h1>{{ user.name }}</h1>
+      <p class="meta">{{ role_badge(user.role) }}
+        {% if user.active %}<span class="badge badge-accepted">Aktif</span>{% else %}<span class="badge badge-rejected">Nonaktif</span>{% endif %}
+        · terdaftar {{ user.created_at[:10] }}</p>
+    </div>
+  </div>
+  <div class="actions no-print">
+    <button class="btn btn-ghost" onclick="window.print()">Cetak {{ 'resume' if profile else 'profil' }}</button>
+    {% if user.id != current_user.id %}
+      {{ post_button(url_for('admin_user_toggle', user_id=user.id), 'Nonaktifkan akun' if user.active else 'Aktifkan akun', 'btn-secondary') }}
+    {% endif %}
+  </div>
+</div>
+
+<div class="detail">
+  <div class="stack-lg">
+    {% if profile %}
+    <article class="panel resume">
+      <h2 class="panel-title">Resume pekerja</h2>
+      <dl class="facts">
+        <div><dt>Bidang</dt><dd>{{ profile.category }}</dd></div>
+        <div><dt>Pengalaman</dt><dd>{{ profile.experience_years }} tahun</dd></div>
+        <div><dt>Tarif</dt><dd>{% if profile.rate %}{{ profile.rate|rupiah }} {{ profile.rate_unit }}{% else %}Bisa dinego{% endif %}</dd></div>
+        <div><dt>Ketersediaan</dt><dd>{{ 'Tersedia' if profile.available else 'Sedang sibuk' }}</dd></div>
+        <div><dt>Kontak</dt><dd>{{ user.phone }}<br><small>{{ user.email }}</small></dd></div>
+        <div><dt>Domisili</dt><dd>{{ user.city }}</dd></div>
+      </dl>
+      <h3>Keahlian</h3>
+      <p class="prewrap">{{ profile.skills or '—' }}</p>
+      <h3>Tentang</h3>
+      <p class="prewrap">{{ profile.bio or '—' }}</p>
+      <h3>Riwayat lamaran ({{ apps|length }})</h3>
+      {% if apps %}
+      <div class="table-wrap flat">
+      <table class="table compact">
+        <thead><tr><th>Lowongan</th><th>Pemberi kerja</th><th>Tanggal</th><th>Status</th><th class="no-print"></th></tr></thead>
+        <tbody>
+        {% for a in apps %}
+        <tr>
+          <td><a href="{{ url_for('admin_job', job_id=a.job_id) }}">{{ a.title }}</a><br><small class="muted">{{ a.category }} · {{ a.city }}</small></td>
+          <td><a href="{{ url_for('admin_user', user_id=a.employer_id) }}">{{ a.employer_name }}</a></td>
+          <td><small>{{ a.created_at[:10] }}</small></td>
+          <td>{{ status_badge(a.status) }}</td>
+          <td class="right no-print">{{ post_button(url_for('admin_application_delete', app_id=a.id), 'Hapus', confirm='Hapus lamaran ini?') }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<p class="muted">Belum pernah melamar.</p>{% endif %}
+    </article>
+    {% endif %}
+
+    {% if user.role == 'employer' %}
+    <article class="panel">
+      <h2 class="panel-title">Lowongan yang dipasang ({{ jobs|length }})</h2>
+      {% if jobs %}
+      <div class="table-wrap flat">
+      <table class="table compact">
+        <thead><tr><th>Lowongan</th><th class="num">Pelamar</th><th>Status</th><th>Dibuat</th></tr></thead>
+        <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td><a href="{{ url_for('admin_job', job_id=j.id) }}">{{ j.title }}</a><br><small class="muted">{{ j.category }} · {{ j.city }}</small></td>
+          <td class="num">{{ j.n_apps }}</td>
+          <td>{{ status_badge(j.status) }}</td>
+          <td><small>{{ j.created_at[:10] }}</small></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<p class="muted">Belum memasang lowongan.</p>{% endif %}
+    </article>
+    {% endif %}
+  </div>
+
+  <aside class="stack-lg no-print">
+    <div class="panel">
+      <h3 class="mt0">Ubah data</h3>
+      <form method="post" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Nama<input name="name" value="{{ user.name }}" required></label>
+        <label>Email<input type="email" name="email" value="{{ user.email }}" required></label>
+        <label>No HP<input name="phone" value="{{ user.phone }}" required></label>
+        <label>Kota<input name="city" value="{{ user.city }}" required></label>
+        {% if profile %}
+        <label>Bidang
+          <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if profile.category == c }}>{{ c }}</option>{% endfor %}</select>
+        </label>
+        <div class="grid-2">
+          <label>Pengalaman (th)<input type="number" min="0" max="60" name="experience_years" value="{{ profile.experience_years }}"></label>
+          <label>Tarif (Rp)<input name="rate" inputmode="numeric" value="{{ profile.rate or '' }}"></label>
+        </div>
+        <label>Satuan tarif
+          <select name="rate_unit">{% for u in RATE_UNITS %}<option {{ 'selected' if profile.rate_unit == u }}>{{ u }}</option>{% endfor %}</select>
+        </label>
+        <label>Keahlian<input name="skills" value="{{ profile.skills }}"></label>
+        <label>Tentang<textarea name="bio" rows="3">{{ profile.bio }}</textarea></label>
+        <label class="check"><input type="checkbox" name="available" {{ 'checked' if profile.available }}> Tersedia untuk bekerja</label>
+        {% endif %}
+        <button class="btn btn-primary btn-block">Simpan</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3 class="mt0">Atur ulang kata sandi</h3>
+      <form method="post" action="{{ url_for('admin_user_password', user_id=user.id) }}" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Kata sandi baru<input type="password" name="new_password" minlength="6" required autocomplete="new-password"></label>
+        <button class="btn btn-secondary btn-block">Atur ulang</button>
+      </form>
+    </div>
+
+    {% if user.id != current_user.id %}
+    <div class="panel danger-zone">
+      <h3 class="mt0">Hapus akun</h3>
+      <p class="small muted">Menghapus akun juga menghapus {{ 'semua lowongan dan lamaran di dalamnya' if user.role == 'employer' else 'profil dan semua lamarannya' if user.role == 'worker' else 'akses admin ini' }}. Tindakan ini tidak bisa dibatalkan — pertimbangkan menonaktifkan akun saja.</p>
+      <form method="post" action="{{ url_for('admin_user_delete', user_id=user.id) }}" onsubmit="return confirm('Hapus permanen akun ini beserta datanya?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-danger btn-block">Hapus permanen</button>
+      </form>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

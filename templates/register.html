@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Daftar{% endblock %}
+{% block content %}
+<div class="auth-card wide">
+  <h1>Buat akun</h1>
+  <p class="muted">Pilih peran Anda, lalu isi data diri.</p>
+  <form method="post" class="form" id="register-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset class="role-picker">
+      <legend>Saya ingin…</legend>
+      <label class="role-option">
+        <input type="radio" name="role" value="employer" {{ 'checked' if form.role == 'employer' }} required>
+        <span><strong>Mencari Tukang</strong><small>Saya butuh ART, tukang bangunan, tukang ledeng, dll.</small></span>
+      </label>
+      <label class="role-option">
+        <input type="radio" name="role" value="worker" {{ 'checked' if form.role == 'worker' }} required>
+        <span><strong>Mencari Pekerjaan</strong><small>Saya pekerja/tukang yang siap bekerja.</small></span>
+      </label>
+    </fieldset>
+
+    <div class="grid-2">
+      <label>Nama lengkap<input name="name" value="{{ form.name or '' }}" required></label>
+      <label>Email<input type="email" name="email" value="{{ form.email or '' }}" required></label>
+      <label>Nomor HP / WhatsApp<input name="phone" value="{{ form.phone or '' }}" placeholder="08xxxxxxxxxx" required></label>
+      <label>Kota<input name="city" value="{{ form.city or '' }}" placeholder="mis. Bandung" required></label>
+    </div>
+
+    <label class="worker-only">Bidang keahlian
+      <select name="category">
+        <option value="">— pilih —</option>
+        {% for c in CATEGORIES %}<option {{ 'selected' if form.category == c }}>{{ c }}</option>{% endfor %}
+      </select>
+    </label>
+
+    <div class="grid-2">
+      <label>Kata sandi<input type="password" name="password" minlength="6" required></label>
+      <label>Ulangi kata sandi<input type="password" name="password2" minlength="6" required></label>
+    </div>
+    <button class="btn btn-primary btn-block">Daftar</button>
+  </form>
+  <p class="muted small center">Sudah punya akun? <a href="{{ url_for('login') }}">Masuk</a></p>
+</div>
+<script>
+  // Tampilkan pilihan bidang keahlian hanya untuk pekerja.
+  (function () {
+    var form = document.getElementById('register-form');
+    var box = form.querySelector('.worker-only');
+    var sel = box.querySelector('select');
+    function sync() {
+      var r = form.querySelector('input[name=role]:checked');
+      var isWorker = r && r.value === 'worker';
+      box.style.display = isWorker ? '' : 'none';
+      sel.required = isWorker;
+    }
+    form.addEventListener('change', sync);
+    sync();
+  })();
+</script>
+{% endblock %}

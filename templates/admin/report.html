@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, role_badge with context %}
+{% block title %}Laporan{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Laporan & ringkasan</h1>
+    <p class="muted">Kondisi platform per {{ now_label }}.</p>
+  </div>
+  <div class="actions no-print">
+    <a class="btn btn-ghost" href="{{ url_for('admin_export', kind='pengguna') }}">⬇ CSV Pengguna</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin_export', kind='lowongan') }}">⬇ CSV Lowongan</a>
+    <a class="btn btn-ghost" href="{{ url_for('admin_export', kind='lamaran') }}">⬇ CSV Lamaran</a>
+    <button class="btn btn-secondary" onclick="window.print()">Cetak / PDF</button>
+  </div>
+</div>
+
+<div class="kpis">
+  <a class="kpi" href="{{ url_for('admin_users') }}">
+    <small>Total pengguna</small><strong>{{ s.users }}</strong>
+    <span>{{ s.employers }} pencari tukang · {{ s.workers }} pekerja{% if s.inactive %} · {{ s.inactive }} nonaktif{% endif %}</span>
+  </a>
+  <a class="kpi" href="{{ url_for('admin_users', role='worker') }}">
+    <small>Pekerja siap kerja</small><strong>{{ s.workers_available }}</strong>
+    <span>dari {{ s.workers }} pekerja terdaftar</span>
+  </a>
+  <a class="kpi" href="{{ url_for('admin_jobs', status='open') }}">
+    <small>Lowongan dibuka</small><strong>{{ s.jobs_open }}</strong>
+    <span>{{ s.jobs_closed }} ditutup · {{ s.jobs_no_applicant }} belum ada pelamar</span>
+  </a>
+  <a class="kpi" href="{{ url_for('admin_applications') }}">
+    <small>Total lamaran</small><strong>{{ s.apps }}</strong>
+    <span>{{ s.apps_pending }} menunggu · {{ s.apps_accepted }} diterima · {{ s.apps_rejected }} ditolak</span>
+  </a>
+  <div class="kpi">
+    <small>Tingkat penerimaan</small><strong>{{ '%d%%'|format(s.accept_rate) if s.accept_rate is not none else '—' }}</strong>
+    <span>lamaran diterima dari yang sudah diproses</span>
+  </div>
+  <div class="kpi">
+    <small>30 hari terakhir</small><strong>+{{ s.new_users_30d }}</strong>
+    <span>pengguna baru · {{ s.new_jobs_30d }} lowongan · {{ s.new_apps_30d }} lamaran</span>
+  </div>
+</div>
+
+<div class="report-grid">
+  <section class="panel">
+    <h2 class="panel-title">Tren 6 bulan terakhir</h2>
+    <div class="legend"><span class="sw sw-users"></span>Pendaftar baru <span class="sw sw-jobs"></span>Lowongan <span class="sw sw-apps"></span>Lamaran</div>
+    <div class="trend">
+      {% for m in months %}
+      {% set reg = m.workers + m.employers %}
+      <div class="trend-col" title="{{ m.ym }}: {{ reg }} pendaftar, {{ m.jobs }} lowongan, {{ m.apps }} lamaran ({{ m.accepted }} diterima)">
+        <div class="trend-bars">
+          <i class="bar-users" style="height: {{ (reg / month_max * 100)|round(1) }}%"><b>{{ reg or '' }}</b></i>
+          <i class="bar-jobs" style="height: {{ (m.jobs / month_max * 100)|round(1) }}%"><b>{{ m.jobs or '' }}</b></i>
+          <i class="bar-apps" style="height: {{ (m.apps / month_max * 100)|round(1) }}%"><b>{{ m.apps or '' }}</b></i>
+        </div>
+        <small>{{ month_names[m.ym[5:]|int] }} {{ m.ym[2:4] }}</small>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Kota teratas</h2>
+    <div class="table-wrap flat">
+    <table class="table compact">
+      <thead><tr><th>Kota</th><th class="num">Pekerja</th><th class="num">Pencari</th><th class="num">Lowongan buka</th></tr></thead>
+      <tbody>
+      {% for c in cities %}
+        <tr><td>{{ c.city }}</td><td class="num">{{ c.workers }}</td><td class="num">{{ c.employers }}</td><td class="num">{{ c.jobs_open }}</td></tr>
+      {% else %}
+        <tr><td colspan="4" class="muted">Belum ada data.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
+
+<section class="panel">
+  <h2 class="panel-title">Penawaran vs permintaan per bidang</h2>
+  <p class="muted small">Membandingkan jumlah pekerja aktif dengan jumlah lowongan. Bidang dengan lowongan jauh lebih banyak dari pekerja perlu rekrutmen pekerja.</p>
+  <div class="legend"><span class="sw sw-users"></span>Pekerja <span class="sw sw-jobs"></span>Lowongan</div>
+  <div class="table-wrap flat">
+  <table class="table compact">
+    <thead><tr><th>Bidang</th><th class="bar-col">Perbandingan</th><th class="num">Pekerja (tersedia)</th><th class="num">Lowongan (buka)</th><th class="num">Lamaran</th><th class="num">Diterima</th><th>Catatan</th></tr></thead>
+    <tbody>
+    {% for c in categories %}
+      <tr>
+        <td><strong>{{ c.category }}</strong></td>
+        <td class="bar-col">
+          <div class="hbar"><i class="bar-users" style="width: {{ (c.workers / cat_max * 100)|round(1) }}%"></i></div>
+          <div class="hbar"><i class="bar-jobs" style="width: {{ (c.jobs / cat_max * 100)|round(1) }}%"></i></div>
+        </td>
+        <td class="num">{{ c.workers }} <small class="muted">({{ c.available }})</small></td>
+        <td class="num">{{ c.jobs }} <small class="muted">({{ c.jobs_open }})</small></td>
+        <td class="num">{{ c.apps }}</td>
+        <td class="num">{{ c.accepted }}</td>
+        <td>
+          {% if c.jobs_open and not c.available %}<span class="badge badge-rejected">Kekurangan pekerja</span>
+          {% elif c.available and not c.jobs_open %}<span class="badge badge-closed">Belum ada lowongan</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="report-grid">
+  <section class="panel">
+    <h2 class="panel-title">Pendaftar terbaru</h2>
+    <ul class="list flat">
+      {% for u in recent_users %}
+      <li><a href="{{ url_for('admin_user', user_id=u.id) }}"><strong>{{ u.name }}</strong></a> {{ role_badge(u.role) }}<span class="muted small right-auto">{{ u.city }} · {{ u.created_at[:10] }}</span></li>
+      {% else %}<li class="muted">Belum ada.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <h2 class="panel-title">Lamaran terbaru</h2>
+    <ul class="list flat">
+      {% for a in recent_apps %}
+      <li><span><strong>{{ a.worker_name }}</strong> → <a href="{{ url_for('admin_job', job_id=a.job_id) }}">{{ a.title }}</a></span><span class="right-auto">{{ status_badge(a.status) }}</span></li>
+      {% else %}<li class="muted">Belum ada.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

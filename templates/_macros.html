@@ -1,0 +1,62 @@
+{% macro status_badge(status) -%}
+  {%- set labels = {'pending': 'Menunggu', 'accepted': 'Diterima', 'rejected': 'Ditolak', 'open': 'Dibuka', 'closed': 'Ditutup'} -%}
+  <span class="badge badge-{{ status }}">{{ labels.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro job_card(job, applied=False) %}
+<a class="card card-link" href="{{ url_for('job_detail', job_id=job.id) }}">
+  <div class="card-head">
+    <span class="tag">{{ job.category }}</span>
+    {% if applied %}<span class="badge badge-pending">Sudah dilamar</span>{% endif %}
+  </div>
+  <h3>{{ job.title }}</h3>
+  <p class="meta">📍 {{ job.city }}{% if job.employer_name %} · oleh {{ job.employer_name }}{% endif %}</p>
+  <p class="excerpt">{{ job.description[:140] }}{% if job.description|length > 140 %}…{% endif %}</p>
+  <div class="card-foot">
+    <strong>{% if job.budget %}{{ job.budget|rupiah }} <small>{{ job.budget_unit }}</small>{% else %}<small>Upah bisa dinego</small>{% endif %}</strong>
+    {% if job.start_date %}<small class="muted">Mulai {{ job.start_date }}</small>{% endif %}
+  </div>
+</a>
+{% endmacro %}
+
+{% macro worker_card(w) %}
+<a class="card card-link" href="{{ url_for('worker_detail', worker_id=w.user_id) }}">
+  <div class="card-head">
+    <span class="avatar">{{ w.name[:1]|upper }}</span>
+    {% if w.available %}<span class="badge badge-accepted">Tersedia</span>{% else %}<span class="badge badge-closed">Sedang sibuk</span>{% endif %}
+  </div>
+  <h3>{{ w.name }}</h3>
+  <p class="meta"><span class="tag">{{ w.category }}</span> 📍 {{ w.city }}</p>
+  <p class="excerpt">{{ w.skills or w.bio or 'Belum menambahkan keahlian.' }}</p>
+  <div class="card-foot">
+    <strong>{% if w.rate %}{{ w.rate|rupiah }} <small>{{ w.rate_unit }}</small>{% else %}<small>Tarif bisa dinego</small>{% endif %}</strong>
+    <small class="muted">{{ w.experience_years }} th pengalaman</small>
+  </div>
+</a>
+{% endmacro %}
+
+{% macro pager(p) %}
+{% if p.pages > 1 %}
+<nav class="pager">
+  {% if p.page > 1 %}<a class="btn btn-ghost btn-sm" href="{{ page_url(p.page - 1) }}">← Sebelumnya</a>{% endif %}
+  <span class="muted small">Halaman {{ p.page }} dari {{ p.pages }} · {{ p.total }} data</span>
+  {% if p.page < p.pages %}<a class="btn btn-ghost btn-sm" href="{{ page_url(p.page + 1) }}">Berikutnya →</a>{% endif %}
+</nav>
+{% else %}
+<p class="muted small pager">{{ p.total }} data</p>
+{% endif %}
+{% endmacro %}
+
+{% macro role_badge(role) -%}
+<span class="badge role-{{ role }}">{{ ROLE_LABELS[role] }}</span>
+{%- endmacro %}
+
+{# Tombol aksi POST kecil; `confirm` menampilkan dialog konfirmasi #}
+{% macro post_button(action, label, cls='btn-ghost', confirm=None, fields={}) %}
+<form method="post" action="{{ action }}" class="inline"{% if confirm %} onsubmit="return confirm({{ confirm|tojson|forceescape }})"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path }}">
+  {% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <button class="btn btn-sm {{ cls }}">{{ label }}</button>
+</form>
+{% endmacro %}

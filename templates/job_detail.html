@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ job.title }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('dashboard') if is_owner else url_for('jobs') }}">← Kembali</a></p>
+
+<div class="detail">
+  <article class="panel">
+    <div class="card-head"><span class="tag">{{ job.category }}</span>{{ status_badge(job.status) }}</div>
+    <h1>{{ job.title }}</h1>
+    <dl class="facts">
+      <div><dt>Lokasi</dt><dd>{{ job.city }}{% if job.address %}, {{ job.address }}{% endif %}</dd></div>
+      <div><dt>Upah</dt><dd>{% if job.budget %}{{ job.budget|rupiah }} {{ job.budget_unit }}{% else %}Bisa dinego{% endif %}</dd></div>
+      <div><dt>Mulai</dt><dd>{{ job.start_date or 'Segera / fleksibel' }}</dd></div>
+      <div><dt>Pemberi kerja</dt><dd>{{ job.employer_name }}</dd></div>
+    </dl>
+    <h3>Deskripsi</h3>
+    <p class="prewrap">{{ job.description }}</p>
+  </article>
+
+  <aside>
+  {% if is_owner %}
+    <div class="panel">
+      <h3>Kelola lowongan</h3>
+      <div class="stack">
+        <a class="btn btn-secondary btn-block" href="{{ url_for('job_edit', job_id=job.id) }}">Ubah lowongan</a>
+        <form method="post" action="{{ url_for('job_status', job_id=job.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-ghost btn-block">{{ 'Tutup lowongan' if job.status == 'open' else 'Buka kembali' }}</button>
+        </form>
+      </div>
+    </div>
+  {% elif my_app %}
+    <div class="panel">
+      <h3>Lamaran Anda</h3>
+      <p>Status: {{ status_badge(my_app.status) }}</p>
+      {% if my_app.status == 'accepted' %}
+        <div class="contact">
+          <p><strong>Selamat, Anda diterima!</strong> Hubungi pemberi kerja:</p>
+          <p>📞 <a href="tel:{{ job.employer_phone }}">{{ job.employer_phone }}</a><br>✉️ <a href="mailto:{{ job.employer_email }}">{{ job.employer_email }}</a></p>
+        </div>
+      {% elif my_app.status == 'pending' %}
+        <p class="muted small">Pemberi kerja sedang meninjau lamaran Anda. Kontak akan terbuka setelah Anda diterima.</p>
+      {% else %}
+        <p class="muted small">Maaf, lamaran ini belum berhasil. Coba lowongan lain.</p>
+      {% endif %}
+    </div>
+  {% elif job.status == 'open' %}
+    <div class="panel">
+      <h3>Lamar pekerjaan ini</h3>
+      <form method="post" action="{{ url_for('job_apply', job_id=job.id) }}" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Pesan untuk pemberi kerja <small class="muted">(opsional)</small>
+          <textarea name="message" rows="4" maxlength="1000" placeholder="Perkenalkan diri dan pengalaman Anda yang relevan."></textarea>
+        </label>
+        <button class="btn btn-primary btn-block">Kirim lamaran</button>
+      </form>
+    </div>
+  {% endif %}
+  </aside>
+</div>
+
+{% if is_owner %}
+<h2 class="section-title">Pelamar ({{ applicants|length }})</h2>
+{% if applicants %}
+<div class="applicants">
+  {% for a in applicants %}
+  <div class="panel applicant">
+    <div class="applicant-head">
+      <span class="avatar">{{ a.name[:1]|upper }}</span>
+      <div>
+        <a href="{{ url_for('worker_detail', worker_id=a.worker_id) }}"><strong>{{ a.name }}</strong></a>
+        <div class="muted small">{{ a.category }} · {{ a.city }} · {{ a.experience_years or 0 }} th pengalaman{% if a.rate %} · {{ a.rate|rupiah }} {{ a.rate_unit }}{% endif %}</div>
+      </div>
+      {{ status_badge(a.status) }}
+    </div>
+    {% if a.message %}<p class="prewrap quote">{{ a.message }}</p>{% endif %}
+    {% if a.status == 'accepted' %}
+      <div class="contact">📞 <a href="tel:{{ a.phone }}">{{ a.phone }}</a> · ✉️ <a href="mailto:{{ a.email }}">{{ a.email }}</a></div>
+    {% endif %}
+    <div class="row-actions">
+      {% if a.status != 'accepted' %}
+      <form method="post" action="{{ url_for('application_decide', app_id=a.id, decision='accept') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-primary btn-sm">Terima</button>
+      </form>
+      {% endif %}
+      {% if a.status != 'rejected' %}
+      <form method="post" action="{{ url_for('application_decide', app_id=a.id, decision='reject') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-sm">Tolak</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty"><p>Belum ada pelamar. Anda juga bisa <a href="{{ url_for('workers', category=job.category, city=job.city) }}">mencari tukang {{ job.category }} di {{ job.city }}</a>.</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

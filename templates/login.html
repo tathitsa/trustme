@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Masuk{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <h1>Masuk</h1>
+  <p class="muted">Masuk untuk mengakses TrustMe.</p>
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Email<input type="email" name="email" value="{{ email }}" required autofocus></label>
+    <label>Kata sandi<input type="password" name="password" required></label>
+    <button class="btn btn-primary btn-block">Masuk</button>
+  </form>
+  <p class="muted small center">Belum punya akun? <a href="{{ url_for('register') }}">Daftar sekarang</a></p>
+</div>
+{% endblock %}

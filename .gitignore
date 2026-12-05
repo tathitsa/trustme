@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+trustme.db
+.secret_key
+.DS_Store
+*.db

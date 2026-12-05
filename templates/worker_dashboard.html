@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, job_card %}
+{% block title %}Beranda{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Halo, {{ current_user.name }} 👋</h1>
+    <p class="muted">{{ profile.category if profile else '' }} · {{ current_user.city }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="{{ url_for('jobs') }}">Cari Pekerjaan</a>
+  </div>
+</div>
+
+{% if profile and (not profile.skills or not profile.rate) %}
+<div class="callout">
+  <strong>Lengkapi profil Anda</strong> — tambahkan keahlian, pengalaman, dan tarif agar pemberi kerja lebih yakin memilih Anda.
+  <a href="{{ url_for('profile') }}">Lengkapi sekarang →</a>
+</div>
+{% endif %}
+
+<h2 class="section-title">Lowongan yang cocok untuk Anda</h2>
+{% if recommended %}
+<div class="cards">{% for j in recommended %}{{ job_card(j) }}{% endfor %}</div>
+{% else %}
+<div class="empty"><p>Belum ada lowongan baru di bidang {{ profile.category if profile else 'Anda' }}. <a href="{{ url_for('jobs') }}">Lihat semua lowongan</a>.</p></div>
+{% endif %}
+
+<h2 class="section-title">Lamaran terbaru</h2>
+{% if apps %}
+<ul class="list">
+  {% for a in apps %}
+  <li>
+    <a href="{{ url_for('job_detail', job_id=a.job_id) }}"><strong>{{ a.title }}</strong></a>
+    <span class="muted">· {{ a.city }}</span>
+    {{ status_badge(a.status) }}
+  </li>
+  {% endfor %}
+</ul>
+<p><a href="{{ url_for('my_applications') }}">Lihat semua lamaran →</a></p>
+{% else %}
+<p class="muted">Anda belum melamar pekerjaan apa pun.</p>
+{% endif %}
+{% endblock %}

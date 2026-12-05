@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}TrustMe{% endblock %} · TrustMe</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="{{ url_for('index') }}"><span class="logo">T</span>TrustMe</a>
+    {% if current_user %}
+    <nav class="nav">
+      {% if current_user.role == 'admin' %}
+        <a href="{{ url_for('admin_report') }}" class="{{ 'active' if request.endpoint == 'admin_report' }}">Laporan</a>
+        <a href="{{ url_for('admin_users') }}" class="{{ 'active' if request.endpoint.startswith('admin_user') }}">Pengguna</a>
+        <a href="{{ url_for('admin_jobs') }}" class="{{ 'active' if request.endpoint.startswith('admin_job') }}">Lowongan</a>
+        <a href="{{ url_for('admin_applications') }}" class="{{ 'active' if request.endpoint.startswith('admin_application') }}">Lamaran</a>
+      {% else %}
+      <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">Beranda</a>
+      {% endif %}
+      {% if current_user.role == 'admin' %}
+      {% elif current_user.role == 'employer' %}
+        <a href="{{ url_for('workers') }}" class="{{ 'active' if request.endpoint in ('workers', 'worker_detail') }}">Cari Tukang</a>
+        <a href="{{ url_for('job_new') }}" class="{{ 'active' if request.endpoint == 'job_new' }}">Pasang Lowongan</a>
+      {% else %}
+        <a href="{{ url_for('jobs') }}" class="{{ 'active' if request.endpoint in ('jobs', 'job_detail') }}">Cari Kerja</a>
+        <a href="{{ url_for('my_applications') }}" class="{{ 'active' if request.endpoint == 'my_applications' }}">Lamaran Saya</a>
+      {% endif %}
+      <a href="{{ url_for('profile') }}" class="{{ 'active' if request.endpoint == 'profile' }}">Profil</a>
+    </nav>
+    <div class="userbox">
+      <span class="user-meta"><strong>{{ current_user.name }}</strong><small>{{ ROLE_LABELS[current_user.role] }}</small></span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-ghost btn-sm">Keluar</button>
+      </form>
+    </div>
+    {% else %}
+    <nav class="nav">
+      <a href="{{ url_for('login') }}">Masuk</a>
+      <a class="btn btn-primary btn-sm" href="{{ url_for('register') }}">Daftar</a>
+    </nav>
+    {% endif %}
+  </div>
+</header>
+
+<main class="container main">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flashes">
+      {% for cat, msg in messages %}<div class="flash flash-{{ cat }}">{{ msg }}</div>{% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer container">TrustMe — menghubungkan pemberi kerja dengan pekerja informal terpercaya.</footer>
+</body>
+</html>
