@@ -35,6 +35,8 @@ def load_secret_key():
 app.config["SECRET_KEY"] = load_secret_key()
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# Di server produksi (HTTPS) cookie login hanya dikirim lewat koneksi aman.
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("TRUSTME_SECURE_COOKIES") == "1"
 
 # Jenis pekerjaan awal; setelah itu dikelola admin di menu "Jenis Pekerjaan" (tabel job_categories).
 DEFAULT_CATEGORIES = [

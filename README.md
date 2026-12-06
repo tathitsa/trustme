@@ -53,6 +53,10 @@ python3 -m venv .venv
 Buka http://127.0.0.1:5050. Database `trustme.db` dibuat otomatis.
 Port bisa diganti lewat variabel `PORT`, lokasi database lewat `TRUSTME_DB`.
 
+## Publikasi
+
+Panduan memasang di PythonAnywhere (gratis, penyimpanan permanen untuk SQLite): lihat [DEPLOY.md](DEPLOY.md).
+
 ## Membuat akun admin
 
 Akun admin tidak bisa dibuat lewat halaman daftar. Buat lewat terminal:
