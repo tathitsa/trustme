@@ -1,4 +1,4 @@
-"""TrustMe — mempertemukan pencari tukang/pekerja informal dengan pekerja yang butuh kerja."""
+"""Andalan Kita — mempertemukan pencari tukang/pekerja informal dengan pekerja yang butuh kerja."""
 import csv
 import io
 import json
@@ -1426,7 +1426,7 @@ def admin_export(kind):
             row[6] = "Aktif" if row[6] else "Nonaktif"
             row[11] = "" if row[11] is None else ("Ya" if row[11] else "Tidak")
         writer.writerow([clean(v) for v in row])
-    filename = f"trustme-{kind}-{date.today().isoformat()}.csv"
+    filename = f"andalankita-{kind}-{date.today().isoformat()}.csv"
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename={filename}"})
 
@@ -1670,7 +1670,7 @@ def admin_bpjs_export():
     ws.append(["Laporan Tenaga Kerja Informal untuk Pendaftaran BPJS Ketenagakerjaan (Bukan Penerima Upah)"])
     ws["A1"].font = Font(bold=True, size=13)
     ws.append([f"Periode kerja: {period}"])
-    ws.append([f"Dibuat: {tgl(date.today())} oleh {g.user['name']} (TrustMe)"])
+    ws.append([f"Dibuat: {tgl(date.today())} oleh {g.user['name']} (Andalan Kita)"])
     filters = ", ".join(x for x in [category and f"bidang {category}", city and f"kota {city}",
                                     bpjs and f"status {BPJS_STATUS_LABELS[bpjs]}"] if x)
     if filters:
@@ -1712,7 +1712,7 @@ def admin_bpjs_export():
 
     buf = io.BytesIO()
     wb.save(buf)
-    name = f"trustme-bpjs-bpu-{start.isoformat()}_{end.isoformat()}.xlsx"
+    name = f"andalankita-bpjs-bpu-{start.isoformat()}_{end.isoformat()}.xlsx"
     return Response(buf.getvalue(),
                     mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename={name}"})
@@ -2026,7 +2026,7 @@ def admin_iuran_export():
     buf = io.BytesIO()
     wb.save(buf)
     return Response(buf.getvalue(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": f"attachment; filename=trustme-iuran-bpjs-{period}.xlsx"})
+                    headers={"Content-Disposition": f"attachment; filename=andalankita-iuran-bpjs-{period}.xlsx"})
 
 
 @app.route("/admin/iuran/<int:cid>/hapus", methods=["POST"])

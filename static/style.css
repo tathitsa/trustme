@@ -38,7 +38,7 @@ h3 { font-size: 1.05rem; margin-top: 1.2em; }
 .topbar-inner { display: flex; align-items: center; gap: 20px; min-height: 60px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
 .brand { font-weight: 800; font-size: 1.2rem; color: var(--text); display: flex; align-items: center; gap: 8px; }
 .brand:hover { text-decoration: none; }
-.logo { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: #fff; }
+.logo { display: inline-grid; place-items: center; width: 34px; height: 30px; border-radius: 8px; background: var(--primary); color: #fff; font-size: .8rem; letter-spacing: .02em; }
 .nav { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-left: auto; }
 .nav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-weight: 500; }
 .nav a:hover { background: var(--bg); color: var(--text); text-decoration: none; }
@@ -302,3 +302,5 @@ a.chip:hover { text-decoration: none; border-color: var(--primary); }
 .cat-edit input { padding: 6px 8px; }
 @media (max-width: 800px) { .cat-add, .cat-edit { grid-template-columns: 1fr; } }
 .cat-edit { min-width: 260px; }
+.eyebrow { color: var(--primary); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .85rem; margin: 0 0 8px; }
+.logo-img { width: 34px; height: 34px; flex: none; display: block; }

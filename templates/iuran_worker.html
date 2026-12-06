@@ -15,7 +15,7 @@
     <small class="muted">Status bulan {{ st.this_month|bulan }}</small>
     <div class="big">{{ iuran_badge(st) }}</div>
     {% if st.code == 'unregistered' %}
-      <p class="small">Anda belum terdaftar sebagai peserta. Lengkapi data BPJS di <a href="{{ url_for('profile') }}#bpjs">profil</a> agar TrustMe dapat mengajukan pendaftaran.
+      <p class="small">Anda belum terdaftar sebagai peserta. Lengkapi data BPJS di <a href="{{ url_for('profile') }}#bpjs">profil</a> agar Andalan Kita dapat mengajukan pendaftaran.
       Jika sudah terdaftar, pilih status "Sudah terdaftar" dan isi nomor KPJ.</p>
     {% elif st.code == 'inactive' %}
       <p class="small">Bayar iuran paling lambat <strong>{{ st.due|tgl }}</strong>. Selama belum dibayar, kecelakaan kerja atau kematian <strong>tidak ditanggung</strong> BPJS.</p>

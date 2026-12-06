@@ -33,7 +33,7 @@
     <label class="check"><input type="checkbox" name="available" {{ 'checked' if wp.available }}> Saya sedang tersedia untuk bekerja</label>
 
     <h3 id="bpjs">Data untuk BPJS Ketenagakerjaan</h3>
-    <p class="muted small">TrustMe melaporkan pekerja informal yang bekerja lewat aplikasi ini kepada BPJS Ketenagakerjaan
+    <p class="muted small">Andalan Kita melaporkan pekerja informal yang bekerja lewat aplikasi ini kepada BPJS Ketenagakerjaan
       agar bisa didaftarkan sebagai peserta <strong>Bukan Penerima Upah (BPU)</strong> — perlindungan kecelakaan kerja dan kematian.
       Data di bawah ini <strong>tidak ditampilkan</strong> kepada pemberi kerja.</p>
     <div class="grid-2">
@@ -44,7 +44,7 @@
       </label>
       <label>Status kepesertaan BPJS
         {% if wp.bpjs_status == 'diajukan' %}
-          <input value="Sudah diajukan oleh TrustMe{{ ' (' ~ (wp.bpjs_submitted_at|tgl) ~ ')' if wp.bpjs_submitted_at }}" disabled>
+          <input value="Sudah diajukan oleh Andalan Kita{{ ' (' ~ (wp.bpjs_submitted_at|tgl) ~ ')' if wp.bpjs_submitted_at }}" disabled>
           <small class="muted">Jika sudah menerima nomor KPJ, isi di bawah dan pilih status "Terdaftar".</small>
           <select name="bpjs_status"><option value="">Tetap: sudah diajukan</option><option value="terdaftar">Saya sudah terdaftar (punya KPJ)</option></select>
         {% else %}
@@ -63,7 +63,7 @@
       <label class="check" style="align-self: end"><input type="checkbox" name="bpjs_jht" {{ 'checked' if wp.bpjs_jht }}> Ikut Jaminan Hari Tua (JHT) — opsional, menambah iuran</label>
     </div>
     <label class="consent"><input type="checkbox" name="bpjs_consent" {{ 'checked' if wp.bpjs_consent_at }}>
-      <span>Saya menyetujui TrustMe menyampaikan nama, NIK, tanggal lahir, jenis kelamin, alamat, nomor HP, email, jenis pekerjaan,
+      <span>Saya menyetujui Andalan Kita menyampaikan nama, NIK, tanggal lahir, jenis kelamin, alamat, nomor HP, email, jenis pekerjaan,
         dan riwayat kerja saya kepada BPJS Ketenagakerjaan untuk keperluan pendaftaran peserta BPU.
         {% if wp.bpjs_consent_at %}<br><small class="muted">Disetujui sejak {{ wp.bpjs_consent_at|tgl }}. Hapus centang untuk menarik persetujuan.</small>{% endif %}</span>
     </label>

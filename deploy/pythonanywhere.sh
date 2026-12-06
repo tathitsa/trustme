@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pasang / perbarui TrustMe di PythonAnywhere.
+# Pasang / perbarui Andalan Kita di PythonAnywhere.
 #
 # Jalankan di "Bash console" PythonAnywhere:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/tathitsa/trustme/main/deploy/pythonanywhere.sh)
@@ -38,11 +38,11 @@ say "Menyiapkan database (tabel baru/migrasi bila ada)"
 WSGI_GLOB="${TRUSTME_WSGI_GLOB:-/var/www/*_pythonanywhere_com_wsgi.py}"
 WSGI_FILE="$(ls $WSGI_GLOB 2>/dev/null | head -n 1 || true)"
 if [ -n "$WSGI_FILE" ]; then
-  if ! grep -q "TrustMe" "$WSGI_FILE"; then
+  if ! grep -qE "TrustMe|Andalan Kita" "$WSGI_FILE"; then
     cp "$WSGI_FILE" "$WSGI_FILE.bak"
     say "Menulis $WSGI_FILE (cadangan: $WSGI_FILE.bak)"
     cat > "$WSGI_FILE" <<EOF
-# TrustMe — dibuat oleh deploy/pythonanywhere.sh
+# Andalan Kita — dibuat oleh deploy/pythonanywhere.sh
 import os
 import sys
 

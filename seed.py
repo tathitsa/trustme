@@ -35,7 +35,7 @@ def main():
         if not A.query("SELECT 1 FROM users WHERE email = ?", ("admin@demo.id",), one=True):
             A.execute(
                 "INSERT INTO users (name, email, phone, city, role, password_hash) VALUES (?,?,?,?,?,?)",
-                ("Admin TrustMe", "admin@demo.id", "-", "-", "admin",
+                ("Admin Andalan Kita", "admin@demo.id", "-", "-", "admin",
                  generate_password_hash(PASSWORD, method="pbkdf2:sha256")))
             print(f"Akun admin contoh dibuat: admin@demo.id / {PASSWORD}")
         if A.query("SELECT 1 FROM users WHERE email = ?", ("sari@demo.id",), one=True):

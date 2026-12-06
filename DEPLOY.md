@@ -1,6 +1,6 @@
-# Publikasi TrustMe di PythonAnywhere
+# Publikasi Andalan Kita di PythonAnywhere
 
-TrustMe memakai database SQLite (file `trustme.db`), jadi butuh hosting dengan **penyimpanan permanen**.
+Andalan Kita memakai database SQLite (file `trustme.db`), jadi butuh hosting dengan **penyimpanan permanen**.
 PythonAnywhere (paket gratis) memenuhi itu. Alamat situs nanti: `https://<username>.pythonanywhere.com`.
 
 ## Pemasangan pertama (sekali saja, ±10 menit)

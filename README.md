@@ -1,4 +1,9 @@
-# TrustMe
+# Andalan Kita
+
+*Tukang terpercaya, kerja terlindungi.*
+
+> Sebelumnya bernama **TrustMe**. Nama teknis lama sengaja dipertahankan agar instalasi yang sudah berjalan
+> tidak terputus: file database `trustme.db`, variabel lingkungan `TRUSTME_*`, folder/repo `trustme`.
 
 Aplikasi web yang mempertemukan **pencari tukang** (pemberi kerja) dengan **pekerja informal**
 (asisten rumah tangga, tukang bangunan, tukang ledeng, tukang listrik, sopir, dll).
@@ -31,7 +36,7 @@ Aplikasi web yang mempertemukan **pencari tukang** (pemberi kerja) dengan **peke
   Rp1.000.000 — nilai ini bisa diubah admin di *Iuran BPJS → Pengaturan tarif* bila ketentuan BPJS berubah.
   Bisa membayar beberapa bulan sekaligus. Dasbor pekerja & majikan menampilkan peringatan saat BPJS tidak
   aktif; admin melihat rekap per bulan (aktif/tidak aktif, total iuran, pembayar) dan ekspor Excel.
-  TrustMe **hanya mencatat** pembayaran yang dilakukan lewat kanal resmi BPJS (JMO, bank, mitra) beserta
+  Andalan Kita **hanya mencatat** pembayaran yang dilakukan lewat kanal resmi BPJS (JMO, bank, mitra) beserta
   nomor referensinya — aplikasi tidak menerima atau menyalurkan uang.
 - **Jenis pekerjaan dikelola admin** (menu *Jenis Pekerjaan*): tambah, ganti nama (otomatis memperbarui
   pekerja & lowongan yang memakainya), atur urutan, sembunyikan dari pilihan, dan hapus bila belum dipakai.
