@@ -25,7 +25,7 @@ PythonAnywhere (paket gratis) memenuhi itu. Alamat situs nanti: `https://<userna
    |---|---|
    | *Virtualenv* | `/home/<username>/trustme/.venv` |
    | *Static files* → URL `/static/` | Directory `/home/<username>/trustme/static` |
-   | *Security* → **Force HTTPS** | Enabled |
+   | *Security* → **Force HTTPS** | Enabled (klik tombol gesernya sampai tertulis *Enabled*) |
 
    Klik tombol hijau **Reload**.
 5. Buka `https://<username>.pythonanywhere.com`, masuk dengan akun admin tadi.
@@ -42,8 +42,9 @@ Database tidak disentuh; tabel/kolom baru ditambahkan otomatis.
 
 ## Hal penting
 
-- **Paket gratis harus diperpanjang**: login ke PythonAnywhere dan klik
-  **"Run until 3 months from today"** di tab Web sebelum masa aktifnya habis, atau situs dinonaktifkan.
+- **Paket gratis harus diperpanjang setiap bulan**: login ke PythonAnywhere dan klik
+  **"Run until 1 month from today"** di tab Web sebelum masa aktifnya habis, atau situs dinonaktifkan
+  (PythonAnywhere mengirim email pengingat seminggu sebelumnya).
 - **Cadangan data**: unduh `/home/<username>/trustme/trustme.db` secara berkala lewat tab **Files**.
   Jangan hapus file `.secret_key` di folder yang sama (kalau terhapus, semua pengguna harus login ulang).
 - **Data pribadi**: situs menyimpan NIK, tanggal lahir, dan alamat pekerja. Pastikan *Force HTTPS* aktif,
