@@ -11,11 +11,11 @@
       <label>Kategori
         <select name="category" required>
           <option value="">— pilih —</option>
-          {% for c in CATEGORIES %}<option {{ 'selected' if job.category == c }}>{{ c }}</option>{% endfor %}
+          {% for c in CATEGORIES %}<option {{ 'selected' if job.category == c }}>{{ c }}</option>{% endfor %}{% if job.category and job.category not in CATEGORIES %}<option selected>{{ job.category }}</option>{% endif %}
         </select>
       </label>
       <label>Tanggal mulai<input type="date" name="start_date" value="{{ job.start_date or '' }}"></label>
-      <label>Kota<input name="city" value="{{ job.city or '' }}" required></label>
+      <label>Kota<input name="city" list="kota-list" autocomplete="off" value="{{ job.city or '' }}" placeholder="Ketik nama kab/kota" required>{% include "_kota.html" %}</label>
       <label>Alamat / area <small class="muted">(opsional)</small><input name="address" value="{{ job.address or '' }}" placeholder="mis. Kec. Coblong"></label>
       <label>Upah / anggaran (Rp)<input name="budget" inputmode="numeric" value="{{ job.budget or '' }}" placeholder="kosongkan jika bisa nego"></label>
       <label>Satuan

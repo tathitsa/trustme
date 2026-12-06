@@ -1,10 +1,11 @@
 """TrustMe — mempertemukan pencari tukang/pekerja informal dengan pekerja yang butuh kerja."""
 import csv
 import io
+import json
 import os
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from functools import wraps
 
 import click
@@ -35,7 +36,8 @@ app.config["SECRET_KEY"] = load_secret_key()
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-CATEGORIES = [
+# Jenis pekerjaan awal; setelah itu dikelola admin di menu "Jenis Pekerjaan" (tabel job_categories).
+DEFAULT_CATEGORIES = [
     "Asisten Rumah Tangga",
     "Tukang Bangunan",
     "Tukang Ledeng",
@@ -49,11 +51,37 @@ CATEGORIES = [
     "Sopir",
     "Lainnya",
 ]
+
+# Daftar 514 kabupaten/kota (38 provinsi) sesuai Kepmendagri No 300.2.2-2138 Tahun 2025.
+# Sumber: github.com/cahyadsn/wilayah (lisensi MIT).
+with open(os.path.join(BASE_DIR, "data", "kabupaten_kota.json"), encoding="utf-8") as _fh:
+    KOTA = json.load(_fh)
+KOTA_BY_LOWER = {k["nama"].lower(): k["nama"] for k in KOTA}
+KOTA_PROVINSI = {k["nama"]: k["provinsi"] for k in KOTA}
+
 RATE_UNITS = ["per hari", "per jam", "per bulan", "per proyek"]
 ROLE_LABELS = {"employer": "Pencari Tukang", "worker": "Pekerja / Tukang", "admin": "Administrator"}
 PUBLIC_ROLES = ("employer", "worker")  # peran yang boleh dipilih saat daftar mandiri
 APP_STATUS_LABELS = {"pending": "Menunggu", "accepted": "Diterima", "rejected": "Ditolak"}
 JOB_STATUS_LABELS = {"open": "Dibuka", "closed": "Ditutup"}
+BPJS_STATUS_LABELS = {"belum": "Belum terdaftar", "diajukan": "Sudah diajukan", "terdaftar": "Terdaftar"}
+GENDERS = {"L": "Laki-laki", "P": "Perempuan"}
+
+# Kolom tambahan (ditambahkan lewat ALTER TABLE agar database lama ikut diperbarui).
+EXTRA_COLUMNS = [
+    ("worker_profiles", "nik", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "birth_date", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "gender", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "address", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "bpjs_status", "TEXT NOT NULL DEFAULT 'belum'"),
+    ("worker_profiles", "bpjs_kpj", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "bpjs_consent_at", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "bpjs_submitted_at", "TEXT NOT NULL DEFAULT ''"),
+    ("worker_profiles", "bpjs_income", "INTEGER NOT NULL DEFAULT 1000000"),
+    ("worker_profiles", "bpjs_jht", "INTEGER NOT NULL DEFAULT 0"),
+    ("applications", "work_start", "TEXT NOT NULL DEFAULT ''"),
+    ("applications", "work_end", "TEXT NOT NULL DEFAULT ''"),
+]
 
 USERS_DDL = """
 CREATE TABLE IF NOT EXISTS {name} (
@@ -103,6 +131,37 @@ CREATE TABLE IF NOT EXISTS applications (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (job_id, worker_id)
 );
+CREATE TABLE IF NOT EXISTS contributions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    worker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    period TEXT NOT NULL,                       -- bulan iuran, format YYYY-MM
+    income INTEGER NOT NULL,                    -- penghasilan yang dilaporkan saat bayar
+    jkk INTEGER NOT NULL,
+    jkm INTEGER NOT NULL,
+    jht INTEGER NOT NULL DEFAULT 0,
+    amount INTEGER NOT NULL,
+    payer_type TEXT NOT NULL CHECK (payer_type IN ('employer', 'worker', 'other')),
+    payer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    payer_name TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT '',
+    reference TEXT NOT NULL DEFAULT '',
+    paid_on TEXT NOT NULL,
+    recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (worker_id, period)
+);
+CREATE TABLE IF NOT EXISTS job_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 
@@ -127,8 +186,91 @@ def init_db():
     try:
         db.executescript(SCHEMA)
         migrate_users_table(db)
+        migrate_extra_columns(db)
+        seed_categories(db)
+        normalize_cities(db)
     finally:
         db.close()
+
+
+def seed_categories(db):
+    """Isi tabel jenis pekerjaan dari daftar awal, plus nama yang sudah terpakai di data lama."""
+    if db.execute("SELECT COUNT(*) FROM job_categories").fetchone()[0] == 0:
+        db.executemany("INSERT INTO job_categories (name, sort_order) VALUES (?, ?)",
+                       [(n, i * 10) for i, n in enumerate(DEFAULT_CATEGORIES, 1)])
+    used = db.execute("""SELECT category FROM worker_profiles UNION SELECT category FROM jobs""").fetchall()
+    for (name,) in used:
+        if name:
+            db.execute("""INSERT OR IGNORE INTO job_categories (name, sort_order)
+                          VALUES (?, (SELECT COALESCE(MAX(sort_order), 0) + 10 FROM job_categories))""", (name,))
+    db.commit()
+
+
+def match_city(value):
+    """Nama kab/kota baku untuk input pengguna, atau None bila tidak ada di daftar."""
+    return KOTA_BY_LOWER.get(" ".join((value or "").split()).lower())
+
+
+def guess_city(value):
+    """Tebakan untuk data lama berisi nama pendek, mis. 'Bandung' -> 'Kota Bandung'."""
+    v = " ".join((value or "").split())
+    return match_city(v) or match_city("Kota " + v) or match_city("Kabupaten " + v)
+
+
+def normalize_cities(db):
+    """Samakan isian kota lama dengan daftar baku bila bisa ditebak dengan aman."""
+    for table in ("users", "jobs"):
+        for (city,) in db.execute(f"SELECT DISTINCT city FROM {table}").fetchall():
+            fixed = guess_city(city)
+            if fixed and fixed != city:
+                db.execute(f"UPDATE {table} SET city = ? WHERE city = ?", (fixed, city))
+    db.commit()
+
+
+def city_suggestions(value, limit=4):
+    v = " ".join((value or "").split()).lower()
+    if len(v) < 3:
+        return []
+    return [k["nama"] for k in KOTA if v in k["nama"].lower()][:limit]
+
+
+def city_error(value):
+    """Pesan kesalahan bila kota tidak ada di daftar kab/kota."""
+    if match_city(value):
+        return None
+    sug = city_suggestions(value)
+    hint = f" Mungkin maksud Anda: {', '.join(sug)}." if sug else ""
+    return f"Kota/kabupaten \"{value}\" tidak ada di daftar. Pilih dari daftar kabupaten/kota se-Indonesia.{hint}"
+
+
+def categories(active_only=True):
+    """Nama jenis pekerjaan terurut (di-cache per request)."""
+    key = "_cats_active" if active_only else "_cats_all"
+    if key not in g:
+        sql = "SELECT name FROM job_categories" + (" WHERE active = 1" if active_only else "") + \
+              " ORDER BY sort_order, name"
+        setattr(g, key, [r["name"] for r in query(sql)])
+    return getattr(g, key)
+
+
+def valid_category(value, current=None):
+    """Kategori boleh dipilih bila aktif, atau bila memang nilai yang sedang dipakai."""
+    return bool(value) and (value in categories() or value == current)
+
+
+def migrate_extra_columns(db):
+    for table, col, ddl in EXTRA_COLUMNS:
+        cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        if col not in cols:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+    # Lamaran yang sudah diterima sebelum ada pencatatan periode kerja:
+    # anggap mulai bekerja pada tanggal mulai lowongan, atau tanggal melamar.
+    db.execute(
+        """UPDATE applications SET work_start = COALESCE(
+               NULLIF((SELECT start_date FROM jobs WHERE jobs.id = applications.job_id), ''),
+               date(created_at))
+           WHERE status = 'accepted' AND work_start = ''""")
+    db.commit()
 
 
 def migrate_users_table(db):
@@ -192,10 +334,17 @@ def inject_globals():
         "csrf_token": csrf_token,
         "current_user": g.get("user"),
         "ROLE_LABELS": ROLE_LABELS,
-        "CATEGORIES": CATEGORIES,
+        "CATEGORIES": categories() if request else [],
+        "ALL_CATEGORIES": categories(False) if request else [],
+        "KOTA": KOTA,
         "RATE_UNITS": RATE_UNITS,
         "APP_STATUS_LABELS": APP_STATUS_LABELS,
         "JOB_STATUS_LABELS": JOB_STATUS_LABELS,
+        "BPJS_STATUS_LABELS": BPJS_STATUS_LABELS,
+        "GENDERS": GENDERS,
+        "today": date.today().isoformat(),
+        "PAY_METHODS": PAY_METHODS,
+        "PAYER_TYPES": PAYER_TYPES,
     }
 
 
@@ -227,6 +376,68 @@ def role_required(role):
             return view(*args, **kwargs)
         return wrapped
     return decorator
+
+
+def parse_date(value):
+    try:
+        return date.fromisoformat((value or "").strip())
+    except ValueError:
+        return None
+
+
+@app.template_filter("tgl")
+def tgl(value):
+    """'2026-12-05' -> '5 Des 2026'."""
+    d = parse_date(value) if isinstance(value, str) else value
+    return f"{d.day} {MONTH_NAMES[d.month]} {d.year}" if d else "—"
+
+
+@app.template_filter("mask_nik")
+def mask_nik(nik):
+    return f"{nik[:4]}{'•' * 8}{nik[-4:]}" if nik and len(nik) == 16 else (nik or "—")
+
+
+def bpjs_missing(p):
+    """Daftar data yang masih kurang agar pekerja bisa diajukan ke BPJS."""
+    missing = []
+    if not p["nik"]:
+        missing.append("NIK")
+    if not p["birth_date"]:
+        missing.append("tanggal lahir")
+    if not p["address"]:
+        missing.append("alamat")
+    if not p["bpjs_consent_at"]:
+        missing.append("persetujuan pekerja")
+    return missing
+
+
+def bpjs_form_data(f):
+    """Validasi field identitas/BPJS dari form. Kembalikan (data, errors)."""
+    nik = "".join(ch for ch in f.get("nik", "") if ch.isdigit())
+    birth = f.get("birth_date", "").strip()
+    data = {
+        "nik": nik,
+        "birth_date": birth,
+        "gender": f.get("gender") if f.get("gender") in GENDERS else "",
+        "address": f.get("address", "").strip()[:300],
+        "bpjs_kpj": "".join(ch for ch in f.get("bpjs_kpj", "") if ch.isalnum())[:20],
+        "bpjs_jht": 1 if f.get("bpjs_jht") else 0,
+    }
+    errors = []
+    min_income = iuran_settings()["penghasilan_min"]
+    data["bpjs_income"] = to_int(f.get("bpjs_income")) or min_income
+    if data["bpjs_income"] < min_income:
+        errors.append(f"Penghasilan yang dilaporkan ke BPJS minimal {rupiah(min_income)} per bulan.")
+    if nik and len(nik) != 16:
+        errors.append("NIK harus 16 digit sesuai KTP.")
+    if birth:
+        d = parse_date(birth)
+        if d is None or d >= date.today() or d.year < 1900:
+            errors.append("Tanggal lahir tidak valid.")
+    if nik and query("SELECT 1 FROM worker_profiles WHERE nik = ? AND user_id != ?",
+                     (nik, to_int(f.get("_uid"))), one=True):
+        errors.append("NIK ini sudah dipakai pekerja lain.")
+    return data, errors
 
 
 def to_int(value, default=0):
@@ -266,7 +477,10 @@ def register():
             errors.append("Format email tidak valid.")
         if role not in PUBLIC_ROLES:
             errors.append("Pilih peran: Pencari Tukang atau Pekerja.")
-        if role == "worker" and category not in CATEGORIES:
+        if city and city_error(city):
+            errors.append(city_error(city))
+        city = match_city(city) or city
+        if role == "worker" and not valid_category(category):
             errors.append("Pilih bidang keahlian Anda.")
         if len(password) < 6:
             errors.append("Kata sandi minimal 6 karakter.")
@@ -342,7 +556,13 @@ def dashboard():
             "apps": sum(j["n_apps"] for j in jobs),
             "pending": sum(j["n_pending"] for j in jobs),
         }
-        return render_template("employer_dashboard.html", jobs=jobs, stats=stats)
+        current = query(
+            """SELECT DISTINCT u.id, u.name, p.* FROM applications a JOIN jobs j ON j.id = a.job_id
+               JOIN users u ON u.id = a.worker_id JOIN worker_profiles p ON p.user_id = u.id
+               WHERE j.employer_id = ? AND a.status = 'accepted'
+                 AND (a.work_end = '' OR a.work_end >= date('now'))""", (uid,))
+        bpjs_alerts = [{"w": w, "st": iuran_status(w)} for w in current]
+        return render_template("employer_dashboard.html", jobs=jobs, stats=stats, bpjs_alerts=bpjs_alerts)
 
     profile = query("SELECT * FROM worker_profiles WHERE user_id = ?", (uid,), one=True)
     apps = query(
@@ -358,7 +578,8 @@ def dashboard():
            ORDER BY (j.city = ?) DESC, j.created_at DESC, j.id DESC LIMIT 6""",
         (profile["category"] if profile else "", uid, g.user["city"]),
     )
-    return render_template("worker_dashboard.html", profile=profile, apps=apps, recommended=recommended)
+    return render_template("worker_dashboard.html", profile=profile, apps=apps, recommended=recommended,
+                           st=iuran_status(profile) if profile else None)
 
 
 # -------------------------------------------------------------------- jobs
@@ -376,7 +597,7 @@ def jobs():
     if q:
         sql += " AND (j.title LIKE ? OR j.description LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
-    if category in CATEGORIES:
+    if category in categories(False):
         sql += " AND j.category = ?"
         args.append(category)
     if city:
@@ -391,7 +612,7 @@ def jobs():
                            q=q, category=category, city=city)
 
 
-def job_form_data(form):
+def job_form_data(form, current_category=None, current_city=None):
     data = {
         "title": form.get("title", "").strip(),
         "category": form.get("category", ""),
@@ -405,7 +626,10 @@ def job_form_data(form):
     errors = []
     if not data["title"] or not data["city"] or not data["description"]:
         errors.append("Judul, kota, dan deskripsi pekerjaan wajib diisi.")
-    if data["category"] not in CATEGORIES:
+    if data["city"] and data["city"] != current_city and city_error(data["city"]):
+        errors.append(city_error(data["city"]))
+    data["city"] = match_city(data["city"]) or data["city"]
+    if not valid_category(data["category"], current_category):
         errors.append("Pilih kategori pekerjaan.")
     if data["budget_unit"] not in RATE_UNITS:
         data["budget_unit"] = "per hari"
@@ -446,7 +670,7 @@ def get_own_job(job_id):
 def job_edit(job_id):
     job = get_own_job(job_id)
     if request.method == "POST":
-        data, errors = job_form_data(request.form)
+        data, errors = job_form_data(request.form, job["category"], job["city"])
         if errors:
             for e in errors:
                 flash(e, "error")
@@ -553,9 +777,47 @@ def application_decide(app_id, decision):
         abort(403)
     status = "accepted" if decision == "accept" else "rejected"
     execute("UPDATE applications SET status = ? WHERE id = ?", (status, app_id))
+    if status == "accepted":
+        start = parse_date(request.form.get("work_start")) or default_work_start(row["job_id"])
+        execute("UPDATE applications SET work_start = ?, work_end = '' WHERE id = ?",
+                (start.isoformat(), app_id))
     flash("Pelamar diterima. Kontak pekerja kini terlihat — silakan hubungi."
           if status == "accepted" else "Pelamar ditolak.", "success")
     return redirect(url_for("job_detail", job_id=row["job_id"]))
+
+
+def default_work_start(job_id):
+    job = query("SELECT start_date FROM jobs WHERE id = ?", (job_id,), one=True)
+    return (parse_date(job["start_date"]) if job else None) or date.today()
+
+
+@app.route("/applications/<int:app_id>/period", methods=["POST"])
+@login_required
+def application_period(app_id):
+    """Pemberi kerja (pemilik lowongan) atau admin mencatat periode kerja pekerja."""
+    row = query("""SELECT a.*, j.employer_id FROM applications a JOIN jobs j ON j.id = a.job_id
+                   WHERE a.id = ?""", (app_id,), one=True)
+    if row is None:
+        abort(404)
+    if not (g.user["role"] == "admin" or g.user["id"] == row["employer_id"]):
+        abort(403)
+    if row["status"] != "accepted":
+        flash("Periode kerja hanya untuk pelamar yang diterima.", "warning")
+        return back_to("job_detail", job_id=row["job_id"])
+    start = parse_date(request.form.get("work_start"))
+    end_raw = request.form.get("work_end", "").strip()
+    end = parse_date(end_raw)
+    if start is None:
+        flash("Tanggal mulai bekerja wajib diisi.", "error")
+    elif end_raw and end is None:
+        flash("Tanggal selesai tidak valid.", "error")
+    elif end and end < start:
+        flash("Tanggal selesai tidak boleh sebelum tanggal mulai.", "error")
+    else:
+        execute("UPDATE applications SET work_start = ?, work_end = ? WHERE id = ?",
+                (start.isoformat(), end.isoformat() if end else "", app_id))
+        flash("Periode kerja disimpan.", "success")
+    return back_to("job_detail", job_id=row["job_id"])
 
 
 @app.route("/my-applications")
@@ -582,7 +844,7 @@ def workers():
              JOIN worker_profiles p ON p.user_id = u.id
              WHERE u.role = 'worker' AND u.active = 1"""
     args = []
-    if category in CATEGORIES:
+    if category in categories(False):
         sql += " AND p.category = ?"
         args.append(category)
     if city:
@@ -633,9 +895,15 @@ def profile():
         if not all([name, phone, city]):
             flash("Nama, nomor HP, dan kota wajib diisi.", "error")
             return redirect(url_for("profile"))
+        if city != g.user["city"] and city_error(city):  # kota lama yang belum baku tetap boleh disimpan
+            flash(city_error(city) + " Profil tidak disimpan.", "error")
+            return redirect(url_for("profile"))
+        city = match_city(city) or city
         execute("UPDATE users SET name=?, phone=?, city=? WHERE id=?", (name, phone, city, uid))
         if is_worker:
-            category = f.get("category") if f.get("category") in CATEGORIES else "Lainnya"
+            cur_cat = query("SELECT category FROM worker_profiles WHERE user_id = ?", (uid,), one=True)
+            cur_cat = cur_cat["category"] if cur_cat else None
+            category = f.get("category") if valid_category(f.get("category"), cur_cat) else (cur_cat or categories()[0])
             unit = f.get("rate_unit") if f.get("rate_unit") in RATE_UNITS else "per hari"
             execute(
                 """INSERT INTO worker_profiles (user_id, category, skills, experience_years, rate,
@@ -648,6 +916,27 @@ def profile():
                 (uid, category, f.get("skills", "").strip(), min(to_int(f.get("experience_years")), 60),
                  to_int(f.get("rate")), unit, 1 if f.get("available") else 0, f.get("bio", "").strip()),
             )
+        if is_worker:
+            form = dict(f.items(), _uid=uid)
+            data, errors = bpjs_form_data(form)
+            status = f.get("bpjs_status") if f.get("bpjs_status") in ("belum", "terdaftar") else None
+            if status == "terdaftar" and not data["bpjs_kpj"]:
+                errors.append("Isi nomor KPJ jika Anda sudah terdaftar BPJS Ketenagakerjaan.")
+            if errors:
+                for e in errors:
+                    flash(e + " Data BPJS tidak disimpan.", "error")
+            else:
+                cur = query("SELECT * FROM worker_profiles WHERE user_id = ?", (uid,), one=True)
+                consent = f.get("bpjs_consent")
+                consent_at = (cur["bpjs_consent_at"] or date.today().isoformat()) if consent else ""
+                # status 'diajukan' diatur admin; pekerja hanya bisa memilih belum/terdaftar
+                if status is None or (cur["bpjs_status"] == "diajukan" and status == "belum"):
+                    status = cur["bpjs_status"]
+                execute(
+                    """UPDATE worker_profiles SET nik=?, birth_date=?, gender=?, address=?, bpjs_kpj=?,
+                              bpjs_status=?, bpjs_consent_at=?, bpjs_income=?, bpjs_jht=? WHERE user_id=?""",
+                    (data["nik"], data["birth_date"], data["gender"], data["address"], data["bpjs_kpj"],
+                     status, consent_at, data["bpjs_income"], data["bpjs_jht"], uid))
         new_pw = f.get("new_password", "")
         if new_pw:
             if len(new_pw) < 6:
@@ -728,7 +1017,7 @@ def admin_report():
 
     # Penawaran vs permintaan per bidang
     cat = {c: {"category": c, "workers": 0, "available": 0, "jobs_open": 0, "jobs": 0, "apps": 0, "accepted": 0}
-           for c in CATEGORIES}
+           for c in categories(False)}
     for r in query("""SELECT p.category, COUNT(*) AS n, SUM(p.available) AS avail FROM worker_profiles p
                       JOIN users u ON u.id = p.user_id WHERE u.active = 1 GROUP BY p.category"""):
         if r["category"] in cat:
@@ -741,8 +1030,8 @@ def admin_report():
                       FROM applications a JOIN jobs j ON j.id = a.job_id GROUP BY j.category"""):
         if r["category"] in cat:
             cat[r["category"]].update(apps=r["n"], accepted=r["acc"] or 0)
-    categories = sorted(cat.values(), key=lambda c: (-(c["workers"] + c["jobs"]), c["category"]))
-    cat_max = max([max(c["workers"], c["jobs"]) for c in categories] + [1])
+    cat_rows = sorted(cat.values(), key=lambda c: (-(c["workers"] + c["jobs"]), c["category"]))
+    cat_max = max([max(c["workers"], c["jobs"]) for c in cat_rows] + [1])
 
     cities = query(
         """SELECT city,
@@ -774,7 +1063,7 @@ def admin_report():
            JOIN users u ON u.id = a.worker_id JOIN jobs j ON j.id = a.job_id
            ORDER BY a.created_at DESC, a.id DESC LIMIT 6""")
     return render_template(
-        "admin/report.html", s=summary, categories=categories, cat_max=cat_max, cities=cities,
+        "admin/report.html", s=summary, categories=cat_rows, cat_max=cat_max, cities=cities,
         months=months, month_max=month_max, recent_users=recent_users, recent_apps=recent_apps,
         month_names=MONTH_NAMES, now_label=f"{date.today().day} {MONTH_NAMES[date.today().month]} {date.today().year}")
 
@@ -797,6 +1086,9 @@ def admin_users():
     if status in ("active", "inactive"):
         sql += " AND u.active = ?"
         args.append(1 if status == "active" else 0)
+    elif status == "kota":  # isian kota lama yang belum sesuai daftar kab/kota
+        sql += f" AND u.role != 'admin' AND u.city NOT IN ({','.join('?' * len(KOTA))})"
+        args += [k["nama"] for k in KOTA]
     if q:
         sql += " AND (u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.city LIKE ?)"
         args += [f"%{q}%"] * 4
@@ -805,10 +1097,14 @@ def admin_users():
     return render_template("admin/users.html", users=rows, pg=pg, role=role, status=status, q=q)
 
 
-def user_form_errors(f, user_id=None):
+def user_form_errors(f, user_id=None, role=None, current_city=None):
     errors = []
     if not all(f.get(k, "").strip() for k in ("name", "email", "phone", "city")):
         errors.append("Nama, email, nomor HP, dan kota wajib diisi.")
+    city = f.get("city", "").strip()
+    # akun admin boleh tanpa kota ("-"); kota lama yang belum baku tetap boleh dipertahankan
+    if city and not (role == "admin" and city == "-") and city != current_city and city_error(city):
+        errors.append(city_error(city))
     email = f.get("email", "").strip().lower()
     if "@" not in email:
         errors.append("Format email tidak valid.")
@@ -818,7 +1114,9 @@ def user_form_errors(f, user_id=None):
 
 
 def save_worker_profile(uid, f):
-    category = f.get("category") if f.get("category") in CATEGORIES else "Lainnya"
+    cur = query("SELECT category FROM worker_profiles WHERE user_id = ?", (uid,), one=True)
+    cur = cur["category"] if cur else None
+    category = f.get("category") if valid_category(f.get("category"), cur) else (cur or categories()[0])
     unit = f.get("rate_unit") if f.get("rate_unit") in RATE_UNITS else "per hari"
     execute(
         """INSERT INTO worker_profiles (user_id, category, skills, experience_years, rate, rate_unit, available, bio)
@@ -835,10 +1133,12 @@ def save_worker_profile(uid, f):
 def admin_user_new():
     f = request.form
     if request.method == "POST":
-        errors = user_form_errors(f)
         role = f.get("role", "")
+        errors = user_form_errors(f, role=role)
         if role not in ROLE_LABELS:
             errors.append("Pilih peran pengguna.")
+        if role == "worker" and not valid_category(f.get("category")):
+            errors.append("Pilih bidang keahlian pekerja.")
         if len(f.get("password", "")) < 6:
             errors.append("Kata sandi minimal 6 karakter.")
         if errors:
@@ -847,7 +1147,8 @@ def admin_user_new():
             return render_template("admin/user_new.html", form=f), 400
         uid = execute(
             "INSERT INTO users (name, email, phone, city, role, password_hash) VALUES (?,?,?,?,?,?)",
-            (f["name"].strip(), f["email"].strip().lower(), f["phone"].strip(), f["city"].strip(), role,
+            (f["name"].strip(), f["email"].strip().lower(), f["phone"].strip(),
+             match_city(f["city"]) or f["city"].strip(), role,
              generate_password_hash(f["password"], method="pbkdf2:sha256")))
         if role == "worker":
             save_worker_profile(uid, {"category": f.get("category"), "available": "1"})
@@ -864,15 +1165,27 @@ def admin_user(user_id):
         abort(404)
     if request.method == "POST":
         f = request.form
-        errors = user_form_errors(f, user_id)
+        errors = user_form_errors(f, user_id, user["role"], user["city"])
         if errors:
             for e in errors:
                 flash(e, "error")
             return redirect(url_for("admin_user", user_id=user_id))
         execute("UPDATE users SET name=?, email=?, phone=?, city=? WHERE id=?",
-                (f["name"].strip(), f["email"].strip().lower(), f["phone"].strip(), f["city"].strip(), user_id))
+                (f["name"].strip(), f["email"].strip().lower(), f["phone"].strip(),
+                 match_city(f["city"]) or f["city"].strip(), user_id))
         if user["role"] == "worker":
             save_worker_profile(user_id, f)
+            data, bpjs_errors = bpjs_form_data(dict(f.items(), _uid=user_id))
+            status = f.get("bpjs_status") if f.get("bpjs_status") in BPJS_STATUS_LABELS else "belum"
+            if bpjs_errors:
+                for e in bpjs_errors:
+                    flash(e + " Data BPJS tidak disimpan.", "error")
+            else:
+                execute(
+                    """UPDATE worker_profiles SET nik=?, birth_date=?, gender=?, address=?, bpjs_kpj=?,
+                              bpjs_status=?, bpjs_income=?, bpjs_jht=? WHERE user_id=?""",
+                    (data["nik"], data["birth_date"], data["gender"], data["address"], data["bpjs_kpj"],
+                     status, data["bpjs_income"], data["bpjs_jht"], user_id))
         flash("Data pengguna disimpan.", "success")
         return redirect(url_for("admin_user", user_id=user_id))
 
@@ -884,7 +1197,9 @@ def admin_user(user_id):
         """SELECT a.*, j.title, j.category, j.city, u.name AS employer_name, u.id AS employer_id
            FROM applications a JOIN jobs j ON j.id = a.job_id JOIN users u ON u.id = j.employer_id
            WHERE a.worker_id = ? ORDER BY a.created_at DESC, a.id DESC""", (user_id,))
-    return render_template("admin/user_detail.html", user=user, profile=profile, jobs=jobs, apps=apps)
+    contributions = query("SELECT * FROM contributions WHERE worker_id = ? ORDER BY period DESC", (user_id,))
+    return render_template("admin/user_detail.html", user=user, profile=profile, jobs=jobs, apps=apps,
+                           contributions=contributions, st=iuran_status(profile) if profile else None)
 
 
 @app.route("/admin/users/<int:user_id>/toggle", methods=["POST"])
@@ -945,7 +1260,7 @@ def admin_jobs():
     if status in JOB_STATUS_LABELS:
         sql += " AND j.status = ?"
         args.append(status)
-    if category in CATEGORIES:
+    if category in categories(False):
         sql += " AND j.category = ?"
         args.append(category)
     if q:
@@ -965,7 +1280,7 @@ def admin_job(job_id):
     if job is None:
         abort(404)
     if request.method == "POST":
-        data, errors = job_form_data(request.form)
+        data, errors = job_form_data(request.form, job["category"], job["city"])
         if errors:
             for e in errors:
                 flash(e, "error")
@@ -1038,6 +1353,11 @@ def admin_application_status(app_id):
     if query("SELECT 1 FROM applications WHERE id = ?", (app_id,), one=True) is None:
         abort(404)
     execute("UPDATE applications SET status = ? WHERE id = ?", (new, app_id))
+    if new == "accepted":
+        row = query("SELECT * FROM applications WHERE id = ?", (app_id,), one=True)
+        if not row["work_start"]:
+            execute("UPDATE applications SET work_start = ? WHERE id = ?",
+                    (default_work_start(row["job_id"]).isoformat(), app_id))
     flash(f"Status lamaran diubah menjadi {APP_STATUS_LABELS[new]}.", "success")
     return back_to("admin_applications")
 
@@ -1126,6 +1446,749 @@ def create_admin(name, email, phone, city, password):
     execute("INSERT INTO users (name, email, phone, city, role, password_hash) VALUES (?,?,?,?,?,?)",
             (name, email, phone, city, "admin", generate_password_hash(password, method="pbkdf2:sha256")))
     click.echo(f"Admin {email} berhasil dibuat.")
+
+
+# ------------------------------------------------------- laporan BPJS (BPU)
+def period_from_args(args):
+    """Periode laporan dari ?from=&to= (default: bulan berjalan)."""
+    today = date.today()
+    start = parse_date(args.get("from")) or today.replace(day=1)
+    end = parse_date(args.get("to"))
+    if end is None:
+        end = month_end(start)
+    if end < start:
+        start, end = end, start
+    return start, end
+
+
+def month_end(d):
+    return (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+
+def period_presets():
+    today = date.today()
+    first = today.replace(day=1)
+    last_month_end = first - timedelta(days=1)
+    q_start = date(today.year, 3 * ((today.month - 1) // 3) + 1, 1)
+    q_end = month_end(date(q_start.year, q_start.month + 2, 1))
+    return [
+        ("Bulan ini", first, month_end(today)),
+        ("Bulan lalu", last_month_end.replace(day=1), last_month_end),
+        ("Kuartal ini", q_start, q_end),
+        ("Tahun ini", date(today.year, 1, 1), date(today.year, 12, 31)),
+    ]
+
+
+def age_on(birth, on):
+    b = parse_date(birth)
+    if not b:
+        return None
+    return on.year - b.year - ((on.month, on.day) < (b.month, b.day))
+
+
+def wage_text(budget, unit):
+    return f"{rupiah(budget)} {unit}" if budget else "Nego"
+
+
+def bpjs_report(start, end, category="", city="", bpjs=""):
+    """Pekerja yang tercatat bekerja (lamaran diterima) pada periode [start, end].
+
+    Hari kerja = jumlah hari kalender yang tertutup periode kerja, dipotong ke periode laporan
+    dan ke hari ini (pekerjaan yang belum dimulai tidak dihitung). Periode yang tumpang-tindih
+    dari beberapa pemberi kerja hanya dihitung sekali.
+    """
+    today = date.today()
+    rows = query(
+        """SELECT a.id AS app_id, a.worker_id, a.work_start, a.work_end, j.id AS job_id, j.title,
+                  j.category AS job_category, j.budget, j.budget_unit, e.name AS employer_name, e.id AS employer_id
+           FROM applications a JOIN jobs j ON j.id = a.job_id JOIN users e ON e.id = j.employer_id
+           WHERE a.status = 'accepted' AND a.work_start != '' AND a.work_start <= ?
+             AND (a.work_end = '' OR a.work_end >= ?)
+           ORDER BY a.work_start""",
+        (end.isoformat(), start.isoformat()))
+    by_worker = {}
+    for r in rows:
+        ws = max(parse_date(r["work_start"]), start)
+        we = min(parse_date(r["work_end"]) or today, end, today)
+        if we < ws:
+            continue  # belum mulai bekerja pada periode ini
+        by_worker.setdefault(r["worker_id"], []).append((ws, we, r))
+    if not by_worker:
+        return [], summarize([], start, end)
+
+    ids = list(by_worker)
+    profiles = {p["user_id"]: p for p in query(
+        f"""SELECT u.id AS user_id, u.name, u.email, u.phone, u.city, u.active, p.category, p.nik, p.birth_date,
+                   p.gender, p.address, p.bpjs_status, p.bpjs_kpj, p.bpjs_consent_at, p.bpjs_submitted_at
+            FROM users u JOIN worker_profiles p ON p.user_id = u.id
+            WHERE u.id IN ({','.join('?' * len(ids))})""", ids)}
+    workers = []
+    for wid, spans in by_worker.items():
+        p = profiles.get(wid)
+        if p is None:
+            continue
+        if category and p["category"] != category:
+            continue
+        if city and city.lower() not in p["city"].lower():
+            continue
+        if bpjs and p["bpjs_status"] != bpjs:
+            continue
+        merged = []
+        for ws, we, _ in sorted(spans, key=lambda x: x[0]):
+            if merged and ws <= merged[-1][1] + timedelta(days=1):
+                merged[-1][1] = max(merged[-1][1], we)
+            else:
+                merged.append([ws, we])
+        days = sum((b - a).days + 1 for a, b in merged)
+        missing = bpjs_missing(p)
+        engagements = [{
+            "title": r["title"], "job_id": r["job_id"], "employer": r["employer_name"],
+            "employer_id": r["employer_id"], "start": r["work_start"], "end": r["work_end"],
+            "wage": wage_text(r["budget"], r["budget_unit"]),
+        } for _, _, r in spans]
+        workers.append({
+            **dict(p), "id": wid, "days": days, "missing": missing,
+            "complete": not missing, "ready": not missing and p["bpjs_status"] == "belum",
+            "age": age_on(p["birth_date"], end), "engagements": engagements,
+            "employers": len({e["employer_id"] for e in engagements}),
+            "first_day": merged[0][0], "last_day": merged[-1][1],
+        })
+    workers.sort(key=lambda w: (not w["ready"], w["name"].lower()))
+    return workers, summarize(workers, start, end)
+
+
+def summarize(workers, start, end):
+    def group(key):
+        out = {}
+        for w in workers:
+            g_ = out.setdefault(w[key] or "—", {"name": w[key] or "—", "workers": 0, "days": 0, "ready": 0})
+            g_["workers"] += 1
+            g_["days"] += w["days"]
+            g_["ready"] += w["ready"]
+        return sorted(out.values(), key=lambda x: (-x["workers"], x["name"]))
+    by_gender = {"L": 0, "P": 0, "": 0}
+    for w in workers:
+        by_gender[w["gender"] if w["gender"] in GENDERS else ""] += 1
+    employer_ids = {e["employer_id"] for w in workers for e in w["engagements"]}
+    return {
+        "start": start, "end": end, "period_days": (end - start).days + 1,
+        "workers": len(workers),
+        "days": sum(w["days"] for w in workers),
+        "ready": sum(w["ready"] for w in workers),
+        "incomplete": sum(not w["complete"] for w in workers),
+        "no_consent": sum("persetujuan pekerja" in w["missing"] for w in workers),
+        "submitted": sum(w["bpjs_status"] == "diajukan" for w in workers),
+        "registered": sum(w["bpjs_status"] == "terdaftar" for w in workers),
+        "employers": len(employer_ids),
+        "by_category": group("category"),
+        "by_city": group("city"),
+        "by_gender": by_gender,
+    }
+
+
+def bpjs_filters():
+    start, end = period_from_args(request.args if request.method == "GET" else request.form)
+    src = request.args if request.method == "GET" else request.form
+    category = src.get("category", "") if src.get("category", "") in categories(False) else ""
+    bpjs = src.get("bpjs", "") if src.get("bpjs", "") in BPJS_STATUS_LABELS else ""
+    return start, end, category, src.get("city", "").strip(), bpjs
+
+
+@app.route("/admin/bpjs")
+@admin_required
+def admin_bpjs():
+    start, end, category, city, bpjs = bpjs_filters()
+    workers, s = bpjs_report(start, end, category, city, bpjs)
+    return render_template("admin/bpjs.html", workers=workers, s=s, category=category, city=city,
+                           bpjs=bpjs, presets=period_presets())
+
+
+@app.route("/admin/bpjs/mark-submitted", methods=["POST"])
+@admin_required
+def admin_bpjs_mark():
+    start, end, category, city, bpjs = bpjs_filters()
+    workers, _ = bpjs_report(start, end, category, city, bpjs)
+    ready = [w["id"] for w in workers if w["ready"]]
+    for wid in ready:
+        execute("""UPDATE worker_profiles SET bpjs_status = 'diajukan', bpjs_submitted_at = ?
+                   WHERE user_id = ? AND bpjs_status = 'belum'""", (date.today().isoformat(), wid))
+    flash(f"{len(ready)} pekerja ditandai 'Sudah diajukan' ke BPJS Ketenagakerjaan.", "success")
+    return redirect(url_for("admin_bpjs", **{"from": start.isoformat(), "to": end.isoformat(),
+                                             "category": category, "city": city}))
+
+
+@app.route("/admin/bpjs/export.xlsx")
+@admin_required
+def admin_bpjs_export():
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    start, end, category, city, bpjs = bpjs_filters()
+    workers, s = bpjs_report(start, end, category, city, bpjs)
+    period = f"{tgl(start)} s.d. {tgl(end)}"
+    bold, head_fill = Font(bold=True), PatternFill("solid", fgColor="E4F3EE")
+
+    def xl(v):  # teks berawalan '=' akan dianggap formula oleh Excel
+        return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
+
+    def sheet(ws, title, header, rows, text_cols=()):
+        ws.append([title]); ws["A1"].font = Font(bold=True, size=13)
+        ws.append([f"Periode kerja: {period}"])
+        ws.append([])
+        ws.append(header)
+        for c in ws[4]:
+            c.font, c.fill = bold, head_fill
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+        for row in rows:
+            ws.append([xl(v) for v in row])
+        for idx in text_cols:  # NIK/KPJ/HP disimpan sebagai teks agar digit tidak berubah
+            for cell in ws.iter_rows(min_row=5, min_col=idx, max_col=idx):
+                cell[0].number_format = "@"
+        for i, h in enumerate(header, 1):
+            width = max([len(str(h))] + [len(str(r[i - 1])) for r in rows if i - 1 < len(r)])
+            ws.column_dimensions[get_column_letter(i)].width = min(max(10, width + 2), 50)
+        ws.freeze_panes = "A5"
+
+    def worker_row(n, w):
+        return [
+            n, w["nik"], w["name"], tgl(w["birth_date"]) if w["birth_date"] else "", GENDERS.get(w["gender"], ""),
+            w["phone"], w["email"], w["address"], w["city"], w["category"],
+            "; ".join(sorted({e["employer"] for e in w["engagements"]})),
+            "; ".join(f"{tgl(e['start'])} – {tgl(e['end']) if e['end'] else 'sekarang'}" for e in w["engagements"]),
+            w["days"], "; ".join(e["wage"] for e in w["engagements"]),
+        ]
+    base_header = ["No", "NIK", "Nama Lengkap", "Tanggal Lahir", "Jenis Kelamin", "No HP", "Email", "Alamat",
+                   "Kota", "Jenis Pekerjaan", "Pemberi Kerja", "Periode Kerja", "Hari Kerja dalam Periode",
+                   "Upah Disepakati"]
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Rekap"
+    ws.append(["Laporan Tenaga Kerja Informal untuk Pendaftaran BPJS Ketenagakerjaan (Bukan Penerima Upah)"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([f"Periode kerja: {period}"])
+    ws.append([f"Dibuat: {tgl(date.today())} oleh {g.user['name']} (TrustMe)"])
+    filters = ", ".join(x for x in [category and f"bidang {category}", city and f"kota {city}",
+                                    bpjs and f"status {BPJS_STATUS_LABELS[bpjs]}"] if x)
+    if filters:
+        ws.append([xl(f"Filter: {filters}")])
+    ws.append([])
+    for label, val in [
+        ("Jumlah tenaga kerja yang bekerja dalam periode", s["workers"]),
+        ("Total hari kerja", s["days"]),
+        ("Jumlah pemberi kerja", s["employers"]),
+        ("Siap diajukan (data lengkap, sudah setuju, belum terdaftar)", s["ready"]),
+        ("Data belum lengkap / belum ada persetujuan", s["incomplete"]),
+        ("Sudah diajukan sebelumnya", s["submitted"]),
+        ("Sudah terdaftar (punya KPJ)", s["registered"]),
+        ("Laki-laki", s["by_gender"]["L"]), ("Perempuan", s["by_gender"]["P"]),
+        ("Jenis kelamin belum diisi", s["by_gender"][""]),
+    ]:
+        ws.append([label, val])
+    for title, rows in [("Per jenis pekerjaan", s["by_category"]), ("Per kota", s["by_city"])]:
+        ws.append([])
+        ws.append([title, "Pekerja", "Hari kerja", "Siap diajukan"])
+        for c in ws[ws.max_row]:
+            c.font, c.fill = bold, head_fill
+        for r in rows:
+            ws.append([xl(r["name"]), r["workers"], r["days"], r["ready"]])
+    ws.column_dimensions["A"].width = 62
+    for col in "BCD":
+        ws.column_dimensions[col].width = 14
+
+    ready = [w for w in workers if w["ready"]]
+    sheet(wb.create_sheet("Siap Diajukan"),
+          "Daftar tenaga kerja siap didaftarkan sebagai peserta BPU", base_header + ["Tanggal Persetujuan"],
+          [worker_row(i, w) + [tgl(w["bpjs_consent_at"])] for i, w in enumerate(ready, 1)], text_cols=(2, 6))
+    sheet(wb.create_sheet("Semua Pekerja"),
+          "Semua tenaga kerja yang bekerja dalam periode",
+          base_header + ["Status BPJS", "No KPJ", "Kekurangan Data"],
+          [worker_row(i, w) + [BPJS_STATUS_LABELS.get(w["bpjs_status"], ""), w["bpjs_kpj"],
+                               ", ".join(w["missing"])] for i, w in enumerate(workers, 1)],
+          text_cols=(2, 6, 16))
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    name = f"trustme-bpjs-bpu-{start.isoformat()}_{end.isoformat()}.xlsx"
+    return Response(buf.getvalue(),
+                    mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+# ------------------------------------------------------- iuran BPJS (BPU)
+# Nilai bawaan mengikuti ketentuan iuran peserta Bukan Penerima Upah yang umum berlaku:
+# JKK 1% dari penghasilan yang dilaporkan, JKM Rp6.800/bulan, JHT 2% (opsional),
+# penghasilan minimum Rp1.000.000. Admin dapat mengubahnya di menu Iuran BPJS → Pengaturan
+# bila BPJS Ketenagakerjaan menetapkan nilai lain.
+IURAN_DEFAULTS = {
+    "jkk_persen": "1",
+    "jkm_nominal": "6800",
+    "jht_persen": "2",
+    "penghasilan_min": "1000000",
+    "jatuh_tempo": "15",
+}
+PAY_METHODS = ["Aplikasi JMO", "Bank / ATM / m-banking", "Mitra (Indomaret, Alfamart, Kantor Pos)",
+               "Kantor cabang BPJS Ketenagakerjaan", "Lainnya"]
+PAYER_TYPES = {"employer": "Majikan / pemberi kerja", "worker": "Pekerja sendiri", "other": "Orang lain"}
+
+
+def iuran_settings():
+    cfg = dict(IURAN_DEFAULTS)
+    for r in query("SELECT key, value FROM settings WHERE key IN ({})".format(
+            ",".join("?" * len(IURAN_DEFAULTS))), list(IURAN_DEFAULTS)):
+        cfg[r["key"]] = r["value"]
+    return {
+        "jkk_persen": float(cfg["jkk_persen"]),
+        "jkm_nominal": int(cfg["jkm_nominal"]),
+        "jht_persen": float(cfg["jht_persen"]),
+        "penghasilan_min": int(cfg["penghasilan_min"]),
+        "jatuh_tempo": int(cfg["jatuh_tempo"]),
+    }
+
+
+def hitung_iuran(income, with_jht, cfg=None):
+    cfg = cfg or iuran_settings()
+    income = max(int(income or 0), cfg["penghasilan_min"])
+    jkk = int(round(income * cfg["jkk_persen"] / 100))
+    jkm = cfg["jkm_nominal"]
+    jht = int(round(income * cfg["jht_persen"] / 100)) if with_jht else 0
+    return {"income": income, "jkk": jkk, "jkm": jkm, "jht": jht, "total": jkk + jkm + jht}
+
+
+def ym(d):
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def ym_add(period, n):
+    y, m = int(period[:4]), int(period[5:7])
+    m += n
+    y += (m - 1) // 12
+    m = (m - 1) % 12 + 1
+    return f"{y:04d}-{m:02d}"
+
+
+def valid_ym(period):
+    return isinstance(period, str) and len(period) == 7 and period[4] == "-" and \
+        period[:4].isdigit() and period[5:].isdigit() and 1 <= int(period[5:]) <= 12
+
+
+@app.template_filter("persen")
+def persen(x):
+    return f"{x:g}".replace(".", ",")
+
+
+@app.template_filter("bulan")
+def bulan(period):
+    """'2026-12' -> 'Des 2026'."""
+    return f"{MONTH_NAMES[int(period[5:7])]} {period[:4]}" if valid_ym(period or "") else "—"
+
+
+def iuran_status(profile, paid=None):
+    """Status kepesertaan pekerja untuk bulan berjalan.
+
+    Iuran dibayar per bulan; bulan yang belum dibayar = BPJS tidak aktif pada bulan itu.
+    """
+    this = ym(date.today())
+    cfg = iuran_settings()
+    due = date.today().replace(day=min(cfg["jatuh_tempo"], 28))
+    if profile is None or profile["bpjs_status"] != "terdaftar":
+        return {"code": "unregistered", "label": "Belum terdaftar BPJS", "active": False,
+                "this_month": this, "due": due, "next_unpaid": this}
+    if paid is None:
+        paid = {r["period"] for r in query("SELECT period FROM contributions WHERE worker_id = ?",
+                                           (profile["user_id"],))}
+    active = this in paid
+    until = this
+    while ym_add(until, 1) in paid:
+        until = ym_add(until, 1)
+    next_unpaid = ym_add(until, 1) if active else this
+    if active:
+        return {"code": "active", "label": f"Aktif s.d. {bulan(until)}", "active": True, "until": until,
+                "this_month": this, "due": due, "next_unpaid": next_unpaid}
+    return {"code": "inactive", "label": f"Tidak aktif — iuran {bulan(this)} belum dibayar", "active": False,
+            "this_month": this, "due": due, "next_unpaid": next_unpaid,
+            "last_paid": max(paid) if paid else None}
+
+
+def can_pay_for(worker_id):
+    """Majikan boleh membayar untuk pekerja yang pernah ia terima; pekerja untuk dirinya; admin untuk siapa saja."""
+    if g.user["role"] == "admin":
+        return True
+    if g.user["role"] == "worker":
+        return g.user["id"] == worker_id
+    return query("""SELECT 1 FROM applications a JOIN jobs j ON j.id = a.job_id
+                    WHERE a.worker_id = ? AND j.employer_id = ? AND a.status = 'accepted'""",
+                 (worker_id, g.user["id"]), one=True) is not None
+
+
+def worker_with_profile(worker_id):
+    return query("""SELECT u.id, u.name, u.phone, u.city, p.* FROM users u
+                    JOIN worker_profiles p ON p.user_id = u.id WHERE u.id = ?""", (worker_id,), one=True)
+
+
+@app.route("/iuran")
+@login_required
+def iuran():
+    if g.user["role"] == "admin":
+        return redirect(url_for("admin_iuran"))
+    cfg = iuran_settings()
+    if g.user["role"] == "worker":
+        p = worker_with_profile(g.user["id"])
+        history = query("""SELECT * FROM contributions WHERE worker_id = ? ORDER BY period DESC""", (g.user["id"],))
+        return render_template("iuran_worker.html", p=p, st=iuran_status(p), history=history,
+                               calc=hitung_iuran(p["bpjs_income"], p["bpjs_jht"], cfg), cfg=cfg)
+    # majikan: pekerja yang pernah diterima di lowongannya
+    workers = query(
+        """SELECT u.id, u.name, u.phone, u.city, p.*, MAX(a.work_start) AS last_start,
+                  SUM(a.work_end = '' OR a.work_end >= date('now')) AS ongoing
+           FROM applications a JOIN jobs j ON j.id = a.job_id JOIN users u ON u.id = a.worker_id
+           JOIN worker_profiles p ON p.user_id = u.id
+           WHERE j.employer_id = ? AND a.status = 'accepted'
+           GROUP BY u.id ORDER BY ongoing DESC, last_start DESC""", (g.user["id"],))
+    rows = [{"w": w, "st": iuran_status(w), "calc": hitung_iuran(w["bpjs_income"], w["bpjs_jht"], cfg)}
+            for w in workers]
+    paid_by_me = query(
+        """SELECT c.*, u.name AS worker_name FROM contributions c JOIN users u ON u.id = c.worker_id
+           WHERE c.payer_id = ? ORDER BY c.period DESC, c.id DESC LIMIT 24""", (g.user["id"],))
+    return render_template("iuran_employer.html", rows=rows, paid_by_me=paid_by_me, cfg=cfg)
+
+
+@app.route("/iuran/bayar/<int:worker_id>", methods=["GET", "POST"])
+@login_required
+def iuran_bayar(worker_id):
+    p = worker_with_profile(worker_id)
+    if p is None:
+        abort(404)
+    if not can_pay_for(worker_id):
+        abort(403)
+    is_admin = g.user["role"] == "admin"
+    back = url_for("admin_iuran") if is_admin else url_for("iuran")
+    if p["bpjs_status"] != "terdaftar" or not p["bpjs_kpj"]:
+        flash(f"{p['name']} belum terdaftar sebagai peserta BPJS Ketenagakerjaan (belum punya nomor KPJ). "
+              "Iuran baru bisa dibayar setelah terdaftar.", "warning")
+        return redirect(back)
+    cfg = iuran_settings()
+    calc = hitung_iuran(p["bpjs_income"], p["bpjs_jht"], cfg)
+    paid = {r["period"] for r in query("SELECT period FROM contributions WHERE worker_id = ?", (worker_id,))}
+    st = iuran_status(p, paid)
+    this = ym(date.today())
+    # pilihan bulan mulai: bulan ini s.d. 11 bulan ke depan; admin juga boleh mencatat 12 bulan ke belakang
+    months = [ym_add(this, i) for i in range(-12 if is_admin else 0, 12)]
+
+    if request.method == "POST":
+        f = request.form
+        start = f.get("start", "")
+        count = min(max(to_int(f.get("count"), 1), 1), 12)
+        method = f.get("method", "")
+        reference = f.get("reference", "").strip()[:60]
+        paid_on = parse_date(f.get("paid_on"))
+        errors = []
+        if start not in months:
+            errors.append("Bulan mulai tidak valid.")
+        if method not in PAY_METHODS:
+            errors.append("Pilih cara pembayaran.")
+        if not reference:
+            errors.append("Isi nomor referensi / kode bayar dari bukti pembayaran.")
+        if paid_on is None or paid_on > date.today():
+            errors.append("Tanggal bayar tidak valid.")
+        if is_admin:
+            payer_type = f.get("payer_type", "")
+            payer_name = f.get("payer_name", "").strip()[:100]
+            if payer_type not in PAYER_TYPES:
+                errors.append("Pilih siapa yang membayar.")
+            if payer_type == "worker":
+                payer_name = p["name"]
+            if not payer_name:
+                errors.append("Isi nama pembayar.")
+            payer_id = worker_id if payer_type == "worker" else None
+        else:
+            payer_type = "worker" if g.user["role"] == "worker" else "employer"
+            payer_name, payer_id = g.user["name"], g.user["id"]
+        periods = [ym_add(start, i) for i in range(count)] if start in months else []
+        dup = [x for x in periods if x in paid]
+        if dup:
+            errors.append("Iuran bulan " + ", ".join(bulan(x) for x in dup) + " sudah tercatat dibayar.")
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_template("iuran_bayar.html", p=p, calc=calc, cfg=cfg, months=months, st=st,
+                                   form=f, is_admin=is_admin), 400
+        for period in periods:
+            execute(
+                """INSERT INTO contributions (worker_id, period, income, jkk, jkm, jht, amount, payer_type, payer_id,
+                                             payer_name, method, reference, paid_on, recorded_by)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (worker_id, period, calc["income"], calc["jkk"], calc["jkm"], calc["jht"], calc["total"],
+                 payer_type, payer_id, payer_name, method, reference, paid_on.isoformat(), g.user["id"]))
+        flash(f"Pembayaran iuran {p['name']} untuk {count} bulan ({bulan(periods[0])}"
+              f"{' – ' + bulan(periods[-1]) if count > 1 else ''}) tercatat, total {rupiah(calc['total'] * count)}.",
+              "success")
+        return redirect(request.form.get("next") if is_admin and request.form.get("next", "").startswith("/admin/")
+                        else back)
+    default_start = st["next_unpaid"] if st["next_unpaid"] in months else this
+    return render_template("iuran_bayar.html", p=p, calc=calc, cfg=cfg, months=months, st=st, is_admin=is_admin,
+                           form={"start": request.args.get("start", default_start), "count": "1",
+                                 "paid_on": date.today().isoformat(), "payer_type": request.args.get("payer_type", "")})
+
+
+@app.route("/admin/iuran")
+@admin_required
+def admin_iuran():
+    this = ym(date.today())
+    period = request.args.get("bulan", this)
+    if not valid_ym(period):
+        period = this
+    cfg = iuran_settings()
+    workers = query(
+        """SELECT u.id, u.name, u.phone, u.city, u.active, p.* FROM users u
+           JOIN worker_profiles p ON p.user_id = u.id
+           WHERE p.bpjs_status = 'terdaftar' ORDER BY u.name""")
+    pays = {r["worker_id"]: r for r in query("SELECT * FROM contributions WHERE period = ?", (period,))}
+    rows = [{"w": w, "pay": pays.get(w["id"]),
+             "calc": hitung_iuran(w["bpjs_income"], w["bpjs_jht"], cfg)} for w in workers]
+    # pembayaran untuk pekerja yang sekarang tidak berstatus 'terdaftar' tetap ikut dihitung
+    total = sum(r["amount"] for r in pays.values())
+    by_payer = {k: {"label": v, "n": 0, "total": 0} for k, v in PAYER_TYPES.items()}
+    for r in pays.values():
+        by_payer[r["payer_type"]]["n"] += 1
+        by_payer[r["payer_type"]]["total"] += r["amount"]
+    show = request.args.get("tampil", "")
+    if show == "belum":
+        rows = [r for r in rows if not r["pay"]]
+    elif show == "sudah":
+        rows = [r for r in rows if r["pay"]]
+    summary = {
+        "registered": len(workers),
+        "active": sum(1 for w in workers if w["id"] in pays),
+        "total": total,
+        "by_payer": list(by_payer.values()),
+    }
+    summary["inactive"] = summary["registered"] - summary["active"]
+    trend = []
+    for i in range(-5, 1):
+        m = ym_add(period, i)
+        r = query("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM contributions WHERE period = ?",
+                  (m,), one=True)
+        trend.append({"period": m, "n": r["n"], "total": r["total"]})
+    trend_max = max([t["total"] for t in trend] + [1])
+    return render_template("admin/iuran.html", rows=rows, s=summary, period=period, show=show, cfg=cfg,
+                           prev=ym_add(period, -1), next=ym_add(period, 1), trend=trend, trend_max=trend_max,
+                           this=this)
+
+
+@app.route("/admin/iuran/export.xlsx")
+@admin_required
+def admin_iuran_export():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+
+    period = request.args.get("bulan", ym(date.today()))
+    if not valid_ym(period):
+        abort(400)
+    cfg = iuran_settings()
+    workers = query("""SELECT u.id, u.name, u.phone, u.city, p.* FROM users u JOIN worker_profiles p
+                       ON p.user_id = u.id WHERE p.bpjs_status = 'terdaftar' ORDER BY u.name""")
+    pays = {r["worker_id"]: r for r in query("SELECT * FROM contributions WHERE period = ?", (period,))}
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Iuran " + period
+    ws.append([f"Rekap iuran BPJS Ketenagakerjaan (BPU) — {bulan(period)}"])
+    ws["A1"].font = Font(bold=True, size=13)
+    ws.append([f"Dibuat {tgl(date.today())} · aktif {sum(w['id'] in pays for w in workers)} dari {len(workers)} peserta"])
+    ws.append([])
+    header = ["No", "Nama", "NIK", "No KPJ", "No HP", "Kota", "Penghasilan dilaporkan", "Program", "JKK", "JKM",
+              "JHT", "Total iuran", "Status bulan ini", "Dibayar oleh", "Jenis pembayar", "Cara bayar",
+              "No referensi", "Tanggal bayar"]
+    ws.append(header)
+    for c in ws[4]:
+        c.font, c.fill = Font(bold=True), PatternFill("solid", fgColor="E4F3EE")
+    for i, w in enumerate(workers, 1):
+        pay = pays.get(w["id"])
+        calc = hitung_iuran(w["bpjs_income"], w["bpjs_jht"], cfg)
+        src = pay or calc
+        vals = [i, w["name"], w["nik"], w["bpjs_kpj"], w["phone"], w["city"], src["income"],
+                "JKK + JKM + JHT" if (pay["jht"] if pay else w["bpjs_jht"]) else "JKK + JKM",
+                src["jkk"], src["jkm"], src["jht"], pay["amount"] if pay else calc["total"],
+                "Aktif (lunas)" if pay else "Tidak aktif (belum bayar)",
+                pay["payer_name"] if pay else "", PAYER_TYPES[pay["payer_type"]] if pay else "",
+                pay["method"] if pay else "", pay["reference"] if pay else "", tgl(pay["paid_on"]) if pay else ""]
+        ws.append(["'" + v if isinstance(v, str) and v[:1] in "=+-@" else v for v in vals])
+        for col in (3, 4, 5, 17):
+            ws.cell(row=ws.max_row, column=col).number_format = "@"
+        for col in (7, 9, 10, 11, 12):
+            ws.cell(row=ws.max_row, column=col).number_format = '#,##0'
+    for col, width in zip("ABCDEFGHIJKLMNOPQR", [5, 24, 19, 15, 15, 12, 14, 16, 10, 10, 10, 12, 24, 22, 22, 26, 18, 14]):
+        ws.column_dimensions[col].width = width
+    ws.freeze_panes = "C5"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename=trustme-iuran-bpjs-{period}.xlsx"})
+
+
+@app.route("/admin/iuran/<int:cid>/hapus", methods=["POST"])
+@admin_required
+def admin_iuran_delete(cid):
+    row = query("SELECT c.*, u.name FROM contributions c JOIN users u ON u.id = c.worker_id WHERE c.id = ?",
+                (cid,), one=True)
+    if row is None:
+        abort(404)
+    execute("DELETE FROM contributions WHERE id = ?", (cid,))
+    flash(f"Catatan iuran {row['name']} bulan {bulan(row['period'])} dihapus.", "success")
+    return back_to("admin_iuran", bulan=row["period"])
+
+
+@app.route("/admin/iuran/pengaturan", methods=["GET", "POST"])
+@admin_required
+def admin_iuran_settings():
+    if request.method == "POST":
+        f = request.form
+        errors, vals = [], {}
+        try:
+            vals["jkk_persen"] = float(f.get("jkk_persen", "").replace(",", "."))
+            vals["jht_persen"] = float(f.get("jht_persen", "").replace(",", "."))
+            if not (0 <= vals["jkk_persen"] <= 10 and 0 <= vals["jht_persen"] <= 10):
+                raise ValueError
+        except ValueError:
+            errors.append("Persentase JKK/JHT harus angka antara 0 dan 10.")
+        vals["jkm_nominal"] = to_int(f.get("jkm_nominal"), -1)
+        vals["penghasilan_min"] = to_int(f.get("penghasilan_min"), -1)
+        vals["jatuh_tempo"] = to_int(f.get("jatuh_tempo"), -1)
+        if vals["jkm_nominal"] < 0 or vals["penghasilan_min"] <= 0:
+            errors.append("Nominal JKM dan penghasilan minimum harus diisi.")
+        if not 1 <= vals["jatuh_tempo"] <= 28:
+            errors.append("Tanggal jatuh tempo antara 1 dan 28.")
+        if errors:
+            for e in errors:
+                flash(e, "error")
+        else:
+            for k, v in vals.items():
+                execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                        (k, str(v).rstrip("0").rstrip(".") if isinstance(v, float) else str(v)))
+            flash("Pengaturan iuran disimpan. Berlaku untuk pembayaran berikutnya; catatan lama tidak berubah.", "success")
+        return redirect(url_for("admin_iuran_settings"))
+    cfg = iuran_settings()
+    return render_template("admin/iuran_settings.html", cfg=cfg, defaults=IURAN_DEFAULTS,
+                           example=hitung_iuran(cfg["penghasilan_min"], False, cfg),
+                           example_jht=hitung_iuran(cfg["penghasilan_min"], True, cfg))
+
+
+# ------------------------------------------------------ jenis pekerjaan
+def category_usage():
+    """Jumlah pekerja & lowongan per nama jenis pekerjaan."""
+    usage = {}
+    for r in query("SELECT category, COUNT(*) AS n FROM worker_profiles GROUP BY category"):
+        usage.setdefault(r["category"], {"workers": 0, "jobs": 0, "jobs_open": 0})["workers"] = r["n"]
+    for r in query("SELECT category, COUNT(*) AS n, SUM(status = 'open') AS n_open FROM jobs GROUP BY category"):
+        u = usage.setdefault(r["category"], {"workers": 0, "jobs": 0, "jobs_open": 0})
+        u["jobs"], u["jobs_open"] = r["n"], r["n_open"] or 0
+    return usage
+
+
+def clean_category_name(value):
+    return " ".join((value or "").split())[:60]
+
+
+@app.route("/admin/kategori", methods=["GET", "POST"])
+@admin_required
+def admin_categories():
+    if request.method == "POST":  # tambah baru
+        name = clean_category_name(request.form.get("name"))
+        desc = request.form.get("description", "").strip()[:200]
+        if len(name) < 3:
+            flash("Nama jenis pekerjaan minimal 3 huruf.", "error")
+        elif query("SELECT 1 FROM job_categories WHERE name = ?", (name,), one=True):
+            flash(f"Jenis pekerjaan \"{name}\" sudah ada.", "error")
+        else:
+            execute("""INSERT INTO job_categories (name, description, sort_order)
+                       VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 10 FROM job_categories))""",
+                    (name, desc))
+            flash(f"Jenis pekerjaan \"{name}\" ditambahkan.", "success")
+        return redirect(url_for("admin_categories"))
+    usage = category_usage()
+    rows = [dict(r, **usage.get(r["name"], {"workers": 0, "jobs": 0, "jobs_open": 0}))
+            for r in query("SELECT * FROM job_categories ORDER BY sort_order, name")]
+    return render_template("admin/categories.html", rows=rows)
+
+
+def get_category(cat_id):
+    row = query("SELECT * FROM job_categories WHERE id = ?", (cat_id,), one=True)
+    if row is None:
+        abort(404)
+    return row
+
+
+@app.route("/admin/kategori/<int:cat_id>", methods=["POST"])
+@admin_required
+def admin_category_update(cat_id):
+    cat = get_category(cat_id)
+    name = clean_category_name(request.form.get("name"))
+    desc = request.form.get("description", "").strip()[:200]
+    if len(name) < 3:
+        flash("Nama jenis pekerjaan minimal 3 huruf.", "error")
+        return redirect(url_for("admin_categories"))
+    if query("SELECT 1 FROM job_categories WHERE name = ? AND id != ?", (name, cat_id), one=True):
+        flash(f"Jenis pekerjaan \"{name}\" sudah ada.", "error")
+        return redirect(url_for("admin_categories"))
+    db = get_db()
+    with db:  # satu transaksi: ganti nama + perbarui semua data yang memakainya
+        db.execute("UPDATE job_categories SET name = ?, description = ? WHERE id = ?", (name, desc, cat_id))
+        if name != cat["name"]:
+            n_w = db.execute("UPDATE worker_profiles SET category = ? WHERE category = ?", (name, cat["name"])).rowcount
+            n_j = db.execute("UPDATE jobs SET category = ? WHERE category = ?", (name, cat["name"])).rowcount
+    if name != cat["name"]:
+        flash(f"\"{cat['name']}\" diganti menjadi \"{name}\" — {n_w} pekerja dan {n_j} lowongan ikut diperbarui.", "success")
+    else:
+        flash("Jenis pekerjaan disimpan.", "success")
+    return redirect(url_for("admin_categories"))
+
+
+@app.route("/admin/kategori/<int:cat_id>/toggle", methods=["POST"])
+@admin_required
+def admin_category_toggle(cat_id):
+    cat = get_category(cat_id)
+    if cat["active"] and query("SELECT COUNT(*) AS n FROM job_categories WHERE active = 1", one=True)["n"] <= 1:
+        flash("Minimal harus ada satu jenis pekerjaan yang aktif.", "warning")
+    else:
+        execute("UPDATE job_categories SET active = ? WHERE id = ?", (0 if cat["active"] else 1, cat_id))
+        flash(f"\"{cat['name']}\" " + ("disembunyikan dari pilihan. Data lama tetap memakai jenis ini."
+                                       if cat["active"] else "ditampilkan kembali."), "success")
+    return redirect(url_for("admin_categories"))
+
+
+@app.route("/admin/kategori/<int:cat_id>/pindah/<direction>", methods=["POST"])
+@admin_required
+def admin_category_move(cat_id, direction):
+    if direction not in ("atas", "bawah"):
+        abort(404)
+    get_category(cat_id)
+    ids = [r["id"] for r in query("SELECT id FROM job_categories ORDER BY sort_order, name")]
+    i = ids.index(cat_id)
+    j = i - 1 if direction == "atas" else i + 1
+    if 0 <= j < len(ids):
+        ids[i], ids[j] = ids[j], ids[i]
+        db = get_db()
+        with db:
+            for pos, cid in enumerate(ids, 1):
+                db.execute("UPDATE job_categories SET sort_order = ? WHERE id = ?", (pos * 10, cid))
+    return redirect(url_for("admin_categories") + f"#kat-{cat_id}")
+
+
+@app.route("/admin/kategori/<int:cat_id>/hapus", methods=["POST"])
+@admin_required
+def admin_category_delete(cat_id):
+    cat = get_category(cat_id)
+    u = category_usage().get(cat["name"])
+    if u and (u["workers"] or u["jobs"]):
+        flash(f"\"{cat['name']}\" masih dipakai {u['workers']} pekerja dan {u['jobs']} lowongan, jadi tidak bisa dihapus. "
+              "Sembunyikan saja, atau ganti namanya.", "warning")
+    elif cat["active"] and query("SELECT COUNT(*) AS n FROM job_categories WHERE active = 1", one=True)["n"] <= 1:
+        flash("Minimal harus ada satu jenis pekerjaan yang aktif.", "warning")
+    else:
+        execute("DELETE FROM job_categories WHERE id = ?", (cat_id,))
+        flash(f"Jenis pekerjaan \"{cat['name']}\" dihapus.", "success")
+    return redirect(url_for("admin_categories"))
 
 
 # ------------------------------------------------------------------ errors

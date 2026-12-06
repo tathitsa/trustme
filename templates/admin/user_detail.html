@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status_badge, role_badge, post_button with context %}
+{% from "_macros.html" import status_badge, role_badge, post_button, iuran_badge with context %}
 {% block title %}{{ user.name }}{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('admin_users') }}">← Kembali ke daftar pengguna</a></p>
@@ -35,6 +35,36 @@
         <div><dt>Kontak</dt><dd>{{ user.phone }}<br><small>{{ user.email }}</small></dd></div>
         <div><dt>Domisili</dt><dd>{{ user.city }}</dd></div>
       </dl>
+      <h3>Data BPJS Ketenagakerjaan</h3>
+      <dl class="facts">
+        <div><dt>NIK</dt><dd class="mono">{{ profile.nik or '—' }}</dd></div>
+        <div><dt>Tanggal lahir</dt><dd>{{ profile.birth_date|tgl if profile.birth_date else '—' }}</dd></div>
+        <div><dt>Jenis kelamin</dt><dd>{{ GENDERS.get(profile.gender, '—') }}</dd></div>
+        <div><dt>Status BPJS</dt><dd><span class="badge bpjs-{{ profile.bpjs_status }}">{{ BPJS_STATUS_LABELS[profile.bpjs_status] }}</span>
+          {% if profile.bpjs_kpj %}<br><small class="mono">KPJ {{ profile.bpjs_kpj }}</small>{% endif %}
+          {% if profile.bpjs_submitted_at %}<br><small class="muted">diajukan {{ profile.bpjs_submitted_at|tgl }}</small>{% endif %}</dd></div>
+        <div style="grid-column: 1 / -1"><dt>Alamat KTP</dt><dd>{{ profile.address or '—' }}</dd></div>
+        <div style="grid-column: 1 / -1"><dt>Persetujuan berbagi data ke BPJS</dt>
+          <dd>{% if profile.bpjs_consent_at %}✔ Disetujui pekerja pada {{ profile.bpjs_consent_at|tgl }}{% else %}<span class="danger-text">Belum disetujui pekerja</span>{% endif %}</dd></div>
+      </dl>
+      <h3>Iuran BPJS</h3>
+      <p>{{ iuran_badge(st) }}
+        {% if st.code != 'unregistered' %}<a class="btn btn-ghost btn-sm no-print" href="{{ url_for('iuran_bayar', worker_id=user.id, next=request.full_path) }}">Catat pembayaran</a>{% endif %}</p>
+      {% if contributions %}
+      <div class="table-wrap flat">
+      <table class="table compact">
+        <thead><tr><th>Bulan</th><th class="num">Iuran</th><th>Dibayar oleh</th><th>Referensi</th><th class="no-print"></th></tr></thead>
+        <tbody>
+        {% for c in contributions %}
+        <tr><td>{{ c.period|bulan }}</td><td class="num">{{ c.amount|rupiah }}</td>
+          <td><small>{{ c.payer_name }} ({{ PAYER_TYPES[c.payer_type]|lower }})</small></td>
+          <td><small>{{ c.method }} · {{ c.reference }} · {{ c.paid_on|tgl }}</small></td>
+          <td class="right no-print">{{ post_button(url_for('admin_iuran_delete', cid=c.id), 'Hapus', 'btn-ghost danger-text', confirm='Hapus catatan iuran ini?') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% elif st.code != 'unregistered' %}<p class="muted small">Belum ada iuran tercatat.</p>{% endif %}
       <h3>Keahlian</h3>
       <p class="prewrap">{{ profile.skills or '—' }}</p>
       <h3>Tentang</h3>
@@ -93,10 +123,10 @@
         <label>Nama<input name="name" value="{{ user.name }}" required></label>
         <label>Email<input type="email" name="email" value="{{ user.email }}" required></label>
         <label>No HP<input name="phone" value="{{ user.phone }}" required></label>
-        <label>Kota<input name="city" value="{{ user.city }}" required></label>
+        <label>Kota<input name="city" list="kota-list" autocomplete="off" value="{{ user.city }}" placeholder="Ketik nama kab/kota" required>{% include "_kota.html" %}</label>
         {% if profile %}
         <label>Bidang
-          <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if profile.category == c }}>{{ c }}</option>{% endfor %}</select>
+          <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if profile.category == c }}>{{ c }}</option>{% endfor %}{% if profile.category and profile.category not in CATEGORIES %}<option selected>{{ profile.category }}</option>{% endif %}</select>
         </label>
         <div class="grid-2">
           <label>Pengalaman (th)<input type="number" min="0" max="60" name="experience_years" value="{{ profile.experience_years }}"></label>
@@ -108,6 +138,24 @@
         <label>Keahlian<input name="skills" value="{{ profile.skills }}"></label>
         <label>Tentang<textarea name="bio" rows="3">{{ profile.bio }}</textarea></label>
         <label class="check"><input type="checkbox" name="available" {{ 'checked' if profile.available }}> Tersedia untuk bekerja</label>
+        <h4 class="mt0">Data BPJS</h4>
+        <label>NIK<input name="nik" value="{{ profile.nik }}" inputmode="numeric" maxlength="20"></label>
+        <div class="grid-2">
+          <label>Tanggal lahir<input type="date" name="birth_date" value="{{ profile.birth_date }}" max="{{ today }}"></label>
+          <label>Jenis kelamin
+            <select name="gender"><option value="">—</option>{% for k, v in GENDERS.items() %}<option value="{{ k }}" {{ 'selected' if profile.gender == k }}>{{ v }}</option>{% endfor %}</select>
+          </label>
+        </div>
+        <label>Alamat KTP<textarea name="address" rows="2">{{ profile.address }}</textarea></label>
+        <div class="grid-2">
+          <label>Status BPJS
+            <select name="bpjs_status">{% for k, v in BPJS_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if profile.bpjs_status == k }}>{{ v }}</option>{% endfor %}</select>
+          </label>
+          <label>No KPJ<input name="bpjs_kpj" value="{{ profile.bpjs_kpj }}" maxlength="20"></label>
+          <label>Penghasilan dilaporkan (Rp)<input name="bpjs_income" inputmode="numeric" value="{{ profile.bpjs_income }}"></label>
+          <label class="check" style="align-self: end"><input type="checkbox" name="bpjs_jht" {{ 'checked' if profile.bpjs_jht }}> Ikut JHT</label>
+        </div>
+        <small class="muted">Persetujuan berbagi data hanya bisa diberikan oleh pekerja sendiri lewat profilnya.</small>
         {% endif %}
         <button class="btn btn-primary btn-block">Simpan</button>
       </form>

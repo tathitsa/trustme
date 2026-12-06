@@ -10,7 +10,7 @@
     <option value="">Semua bidang</option>
     {% for c in CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
   </select>
-  <input name="city" value="{{ city }}" placeholder="Kota">
+  <input name="city" list="kota-list" autocomplete="off" value="{{ city }}" placeholder="Kota">{% include "_kota.html" %}
   <button class="btn btn-primary">Cari</button>
   {% if q or category or city %}<a class="btn btn-ghost" href="{{ url_for('jobs') }}">Reset</a>{% endif %}
 </form>

@@ -13,7 +13,7 @@
     <td><a href="{{ url_for('job_detail', job_id=a.job_id) }}"><strong>{{ a.title }}</strong></a><br><small class="muted">{{ a.category }} · {{ a.city }}{% if a.job_status == 'closed' %} · lowongan ditutup{% endif %}</small></td>
     <td>{{ a.employer_name }}{% if a.status == 'accepted' %}<br><small>📞 <a href="tel:{{ a.employer_phone }}">{{ a.employer_phone }}</a></small>{% endif %}</td>
     <td>{% if a.budget %}{{ a.budget|rupiah }} <small class="muted">{{ a.budget_unit }}</small>{% else %}<small class="muted">nego</small>{% endif %}</td>
-    <td>{{ status_badge(a.status) }}</td>
+    <td>{{ status_badge(a.status) }}{% if a.status == 'accepted' and a.work_start %}<br><small class="muted">{{ a.work_start|tgl }} – {{ a.work_end|tgl if a.work_end else 'sekarang' }}</small>{% endif %}</td>
     <td class="right">
       {% if a.status == 'pending' %}
       <form method="post" action="{{ url_for('application_withdraw', app_id=a.id) }}" onsubmit="return confirm('Batalkan lamaran ini?')">

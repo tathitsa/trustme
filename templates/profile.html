@@ -9,7 +9,7 @@
     <div class="grid-2">
       <label>Nama lengkap<input name="name" value="{{ current_user.name }}" required></label>
       <label>Nomor HP / WhatsApp<input name="phone" value="{{ current_user.phone }}" required></label>
-      <label>Kota<input name="city" value="{{ current_user.city }}" required></label>
+      <label>Kota<input name="city" list="kota-list" autocomplete="off" value="{{ current_user.city }}" placeholder="Ketik nama kab/kota" required>{% include "_kota.html" %}</label>
     </div>
 
     {% if wp %}
@@ -17,7 +17,7 @@
     <div class="grid-2">
       <label>Bidang keahlian
         <select name="category">
-          {% for c in CATEGORIES %}<option {{ 'selected' if wp.category == c }}>{{ c }}</option>{% endfor %}
+          {% for c in CATEGORIES %}<option {{ 'selected' if wp.category == c }}>{{ c }}</option>{% endfor %}{% if wp.category and wp.category not in CATEGORIES %}<option selected>{{ wp.category }}</option>{% endif %}
         </select>
       </label>
       <label>Pengalaman (tahun)<input type="number" min="0" max="60" name="experience_years" value="{{ wp.experience_years }}"></label>
@@ -31,6 +31,42 @@
     <label>Keahlian <small class="muted">(pisahkan dengan koma)</small><input name="skills" value="{{ wp.skills }}" placeholder="mis. pasang keramik, cor beton, plester dinding"></label>
     <label>Tentang saya<textarea name="bio" rows="4" placeholder="Ceritakan pengalaman kerja, jam kerja yang bisa, dsb.">{{ wp.bio }}</textarea></label>
     <label class="check"><input type="checkbox" name="available" {{ 'checked' if wp.available }}> Saya sedang tersedia untuk bekerja</label>
+
+    <h3 id="bpjs">Data untuk BPJS Ketenagakerjaan</h3>
+    <p class="muted small">TrustMe melaporkan pekerja informal yang bekerja lewat aplikasi ini kepada BPJS Ketenagakerjaan
+      agar bisa didaftarkan sebagai peserta <strong>Bukan Penerima Upah (BPU)</strong> — perlindungan kecelakaan kerja dan kematian.
+      Data di bawah ini <strong>tidak ditampilkan</strong> kepada pemberi kerja.</p>
+    <div class="grid-2">
+      <label>NIK (sesuai KTP)<input name="nik" value="{{ wp.nik }}" inputmode="numeric" maxlength="20" pattern="[0-9 ]{16,20}" placeholder="16 digit"></label>
+      <label>Tanggal lahir<input type="date" name="birth_date" value="{{ wp.birth_date }}" max="{{ today }}"></label>
+      <label>Jenis kelamin
+        <select name="gender"><option value="">— pilih —</option>{% for k, v in GENDERS.items() %}<option value="{{ k }}" {{ 'selected' if wp.gender == k }}>{{ v }}</option>{% endfor %}</select>
+      </label>
+      <label>Status kepesertaan BPJS
+        {% if wp.bpjs_status == 'diajukan' %}
+          <input value="Sudah diajukan oleh TrustMe{{ ' (' ~ (wp.bpjs_submitted_at|tgl) ~ ')' if wp.bpjs_submitted_at }}" disabled>
+          <small class="muted">Jika sudah menerima nomor KPJ, isi di bawah dan pilih status "Terdaftar".</small>
+          <select name="bpjs_status"><option value="">Tetap: sudah diajukan</option><option value="terdaftar">Saya sudah terdaftar (punya KPJ)</option></select>
+        {% else %}
+          <select name="bpjs_status">
+            <option value="belum" {{ 'selected' if wp.bpjs_status == 'belum' }}>Belum terdaftar</option>
+            <option value="terdaftar" {{ 'selected' if wp.bpjs_status == 'terdaftar' }}>Sudah terdaftar (punya KPJ)</option>
+          </select>
+        {% endif %}
+      </label>
+    </div>
+    <label>Alamat sesuai KTP<textarea name="address" rows="2" placeholder="Jalan, RT/RW, kelurahan, kecamatan">{{ wp.address }}</textarea></label>
+    <label>Nomor KPJ <small class="muted">(jika sudah terdaftar)</small><input name="bpjs_kpj" value="{{ wp.bpjs_kpj }}" maxlength="20"></label>
+    <div class="grid-2">
+      <label>Penghasilan per bulan yang dilaporkan (Rp) <small class="muted">— dasar perhitungan iuran</small>
+        <input name="bpjs_income" inputmode="numeric" value="{{ wp.bpjs_income }}"></label>
+      <label class="check" style="align-self: end"><input type="checkbox" name="bpjs_jht" {{ 'checked' if wp.bpjs_jht }}> Ikut Jaminan Hari Tua (JHT) — opsional, menambah iuran</label>
+    </div>
+    <label class="consent"><input type="checkbox" name="bpjs_consent" {{ 'checked' if wp.bpjs_consent_at }}>
+      <span>Saya menyetujui TrustMe menyampaikan nama, NIK, tanggal lahir, jenis kelamin, alamat, nomor HP, email, jenis pekerjaan,
+        dan riwayat kerja saya kepada BPJS Ketenagakerjaan untuk keperluan pendaftaran peserta BPU.
+        {% if wp.bpjs_consent_at %}<br><small class="muted">Disetujui sejak {{ wp.bpjs_consent_at|tgl }}. Hapus centang untuk menarik persetujuan.</small>{% endif %}</span>
+    </label>
     {% endif %}
 
     <h3>Ganti kata sandi <small class="muted">(opsional)</small></h3>

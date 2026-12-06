@@ -23,6 +23,7 @@
     <option value="">Semua status</option>
     <option value="active" {{ 'selected' if status == 'active' }}>Aktif</option>
     <option value="inactive" {{ 'selected' if status == 'inactive' }}>Nonaktif</option>
+    <option value="kota" {{ 'selected' if status == 'kota' }}>Kota belum sesuai daftar</option>
   </select>
   <button class="btn btn-primary">Cari</button>
   {% if q or status %}<a class="btn btn-ghost" href="{{ url_for('admin_users', role=role) }}">Reset</a>{% endif %}

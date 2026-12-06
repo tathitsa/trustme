@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import iuran_badge, iuran_breakdown %}
+{% block title %}Iuran BPJS{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Iuran BPJS Ketenagakerjaan</h1>
+    <p class="muted">Iuran peserta Bukan Penerima Upah dibayar <strong>setiap bulan</strong>. Bulan yang belum dibayar = perlindungan BPJS <strong>tidak aktif</strong>.
+      Iuran boleh dibayar sendiri, oleh majikan, atau orang lain.</p>
+  </div>
+</div>
+
+<div class="panel status-card is-{{ st.code }}">
+  <div class="grow">
+    <small class="muted">Status bulan {{ st.this_month|bulan }}</small>
+    <div class="big">{{ iuran_badge(st) }}</div>
+    {% if st.code == 'unregistered' %}
+      <p class="small">Anda belum terdaftar sebagai peserta. Lengkapi data BPJS di <a href="{{ url_for('profile') }}#bpjs">profil</a> agar TrustMe dapat mengajukan pendaftaran.
+      Jika sudah terdaftar, pilih status "Sudah terdaftar" dan isi nomor KPJ.</p>
+    {% elif st.code == 'inactive' %}
+      <p class="small">Bayar iuran paling lambat <strong>{{ st.due|tgl }}</strong>. Selama belum dibayar, kecelakaan kerja atau kematian <strong>tidak ditanggung</strong> BPJS.</p>
+    {% else %}
+      <p class="small">Bulan berikutnya yang perlu dibayar: <strong>{{ st.next_unpaid|bulan }}</strong>.</p>
+    {% endif %}
+  </div>
+  {% if st.code != 'unregistered' %}
+  <a class="btn btn-primary" href="{{ url_for('iuran_bayar', worker_id=current_user.id) }}">Catat pembayaran saya</a>
+  {% endif %}
+</div>
+
+<div class="detail" style="margin-top: 20px">
+  <section class="panel">
+    <h2 class="panel-title">Riwayat iuran</h2>
+    {% if history %}
+    <div class="table-wrap flat">
+    <table class="table compact">
+      <thead><tr><th>Bulan</th><th class="num">Iuran</th><th>Dibayar oleh</th><th>Cara bayar</th><th>Tanggal</th></tr></thead>
+      <tbody>
+      {% for c in history %}
+      <tr><td><strong>{{ c.period|bulan }}</strong></td><td class="num">{{ c.amount|rupiah }}</td>
+        <td>{{ c.payer_name }}<br><small class="muted">{{ PAYER_TYPES[c.payer_type] }}</small></td>
+        <td><small>{{ c.method }}<br>Ref: {{ c.reference }}</small></td><td><small>{{ c.paid_on|tgl }}</small></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}<p class="muted">Belum ada iuran yang tercatat.</p>{% endif %}
+  </section>
+  <aside class="panel">
+    <h3 class="mt0">Rincian iuran Anda</h3>
+    {{ iuran_breakdown(calc) }}
+    <p class="small muted">Program: {{ 'JKK + JKM + JHT' if p.bpjs_jht else 'JKK + JKM' }}. Ubah penghasilan yang dilaporkan atau tambah JHT di
+      <a href="{{ url_for('profile') }}#bpjs">profil</a>. Besaran mengikuti ketentuan BPJS Ketenagakerjaan.</p>
+  </aside>
+</div>
+{% endblock %}

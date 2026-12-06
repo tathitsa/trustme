@@ -13,6 +13,15 @@
   </div>
 </div>
 
+{% set inactive = bpjs_alerts|selectattr('st.code', 'equalto', 'inactive')|list %}
+{% if inactive %}
+<div class="callout callout-danger">
+  <strong>{{ inactive|length }} pekerja Anda BPJS-nya tidak aktif bulan ini</strong>
+  ({{ inactive|map(attribute='w.name')|join(', ') }}) karena iuran belum dibayar.
+  Anda dapat membayarkan iurannya. <a href="{{ url_for('iuran') }}">Bayar iuran →</a>
+</div>
+{% endif %}
+
 <div class="stats">
   <div class="stat"><span>{{ stats.open }}</span>Lowongan dibuka</div>
   <div class="stat"><span>{{ stats.apps }}</span>Total pelamar</div>

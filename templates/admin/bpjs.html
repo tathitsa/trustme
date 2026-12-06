@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Laporan BPJS{% endblock %}
+{% block content %}
+{% set q = {'from': s.start.isoformat(), 'to': s.end.isoformat(), 'category': category, 'city': city, 'bpjs': bpjs} %}
+<div class="page-head">
+  <div>
+    <h1>Laporan tenaga kerja untuk BPJS Ketenagakerjaan</h1>
+    <p class="muted">Pekerja informal yang <strong>bekerja</strong> (lamaran diterima) pada periode
+      <strong>{{ s.start|tgl }} – {{ s.end|tgl }}</strong>, untuk didaftarkan sebagai peserta
+      <strong>Bukan Penerima Upah (BPU)</strong>.</p>
+  </div>
+  <div class="actions no-print">
+    <a class="btn btn-primary" href="{{ url_for('admin_bpjs_export', **q) }}">⬇ Unduh Excel untuk BPJS</a>
+    <button class="btn btn-secondary" onclick="window.print()">Cetak / PDF</button>
+  </div>
+</div>
+
+<form class="panel filters-bpjs no-print" method="get">
+  <div class="preset-row">
+    {% for label, a, b in presets %}
+    <a class="chip{{ ' chip-active' if a == s.start and b == s.end }}" href="{{ url_for('admin_bpjs', **dict(q, **{'from': a.isoformat(), 'to': b.isoformat()})) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="filter-grid">
+    <label>Dari tanggal<input type="date" name="from" value="{{ s.start.isoformat() }}" required></label>
+    <label>Sampai tanggal<input type="date" name="to" value="{{ s.end.isoformat() }}" required></label>
+    <label>Jenis pekerjaan
+      <select name="category"><option value="">Semua</option>{% for c in ALL_CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select>
+    </label>
+    <label>Kota<input name="city" list="kota-list" autocomplete="off" value="{{ city }}" placeholder="Semua kota">{% include "_kota.html" %}</label>
+    <label>Status BPJS
+      <select name="bpjs"><option value="">Semua</option>{% for k, v in BPJS_STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if bpjs == k }}>{{ v }}</option>{% endfor %}</select>
+    </label>
+    <button class="btn btn-primary">Terapkan</button>
+  </div>
+</form>
+
+<div class="kpis">
+  <div class="kpi kpi-main"><small>Tenaga kerja bekerja dalam periode</small><strong>{{ s.workers }}</strong>
+    <span>{{ s.days }} hari kerja · {{ s.employers }} pemberi kerja · L {{ s.by_gender.L }} / P {{ s.by_gender.P }}{% if s.by_gender[''] %} / ? {{ s.by_gender[''] }}{% endif %}</span></div>
+  <div class="kpi kpi-ok"><small>Siap diajukan ke BPJS</small><strong>{{ s.ready }}</strong>
+    <span>data lengkap, sudah setuju, belum terdaftar</span></div>
+  <div class="kpi kpi-warn"><small>Data belum lengkap</small><strong>{{ s.incomplete }}</strong>
+    <span>{{ s.no_consent }} belum memberi persetujuan</span></div>
+  <div class="kpi"><small>Sudah diajukan / terdaftar</small><strong>{{ s.submitted }} / {{ s.registered }}</strong>
+    <span>tidak perlu diajukan ulang</span></div>
+</div>
+
+{% if s.workers %}
+<div class="report-grid">
+  <section class="panel">
+    <h2 class="panel-title">Per jenis pekerjaan</h2>
+    <table class="table compact">
+      <thead><tr><th>Jenis pekerjaan</th><th class="num">Pekerja</th><th class="num">Hari kerja</th><th class="num">Siap diajukan</th></tr></thead>
+      <tbody>{% for r in s.by_category %}<tr><td>{{ r.name }}</td><td class="num">{{ r.workers }}</td><td class="num">{{ r.days }}</td><td class="num">{{ r.ready }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2 class="panel-title">Per kota domisili</h2>
+    <table class="table compact">
+      <thead><tr><th>Kota</th><th class="num">Pekerja</th><th class="num">Hari kerja</th><th class="num">Siap</th></tr></thead>
+      <tbody>{% for r in s.by_city %}<tr><td>{{ r.name }}</td><td class="num">{{ r.workers }}</td><td class="num">{{ r.days }}</td><td class="num">{{ r.ready }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+
+<section class="panel">
+  <div class="page-head" style="margin-bottom: 8px">
+    <h2 class="panel-title">Daftar tenaga kerja ({{ workers|length }})</h2>
+    {% if s.ready %}
+    <form method="post" action="{{ url_for('admin_bpjs_mark') }}" class="no-print"
+          onsubmit="return confirm('Tandai {{ s.ready }} pekerja yang siap sebagai \'Sudah diajukan\'? Lakukan ini setelah data dikirim ke BPJS Ketenagakerjaan.')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% for k, v in q.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <button class="btn btn-secondary btn-sm">Tandai {{ s.ready }} pekerja sudah diajukan</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if workers %}
+  <div class="table-wrap flat">
+  <table class="table compact">
+    <thead><tr><th>Nama / NIK</th><th>Lahir · JK</th><th>Pekerjaan &amp; pemberi kerja</th><th class="num">Hari kerja</th><th>Status BPJS</th><th>Kelengkapan</th></tr></thead>
+    <tbody>
+    {% for w in workers %}
+    <tr>
+      <td><a href="{{ url_for('admin_user', user_id=w.id) }}"><strong>{{ w.name }}</strong></a><br><small class="mono">{{ w.nik|mask_nik }}</small><br><small class="muted">{{ w.phone }} · {{ w.city }}</small></td>
+      <td><small>{{ w.birth_date|tgl if w.birth_date else '—' }}{% if w.age is not none %}<br>{{ w.age }} th{% endif %}{% if w.gender %} · {{ w.gender }}{% endif %}</small></td>
+      <td><small><strong>{{ w.category }}</strong>
+        {% for e in w.engagements %}<br>{{ e.employer }} · {{ e.start|tgl }} – {{ e.end|tgl if e.end else 'sekarang' }}{% endfor %}</small></td>
+      <td class="num">{{ w.days }}</td>
+      <td><span class="badge bpjs-{{ w.bpjs_status }}">{{ BPJS_STATUS_LABELS[w.bpjs_status] }}</span>{% if w.bpjs_kpj %}<br><small class="mono">KPJ {{ w.bpjs_kpj }}</small>{% endif %}</td>
+      <td>{% if w.complete %}<span class="badge badge-accepted">Lengkap</span>{% else %}<small class="danger-text">Kurang: {{ w.missing|join(', ') }}</small>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">Tidak ada pekerja yang tercatat bekerja pada periode dan filter ini. Periode kerja tercatat ketika pemberi kerja <strong>menerima</strong> lamaran.</p>
+  {% endif %}
+</section>
+
+<div class="callout small no-print">
+  <strong>Catatan.</strong> Pekerja dihitung bila lamarannya <em>diterima</em> dan periode kerjanya (tanggal mulai – selesai)
+  bersinggungan dengan periode laporan; hari kerja dihitung sampai hari ini dan periode tumpang-tindih hanya dihitung sekali.
+  Hanya pekerja yang sudah <strong>menyetujui</strong> datanya dibagikan yang masuk lembar <em>Siap Diajukan</em>.
+  Sesuaikan urutan kolom Excel dengan format unggah yang diminta kantor cabang BPJS Ketenagakerjaan bila berbeda.
+</div>
+{% endblock %}

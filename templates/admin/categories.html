@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import post_button with context %}
+{% block title %}Jenis Pekerjaan{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Jenis pekerjaan</h1>
+    <p class="muted">Daftar bidang yang bisa dipilih pekerja saat mendaftar dan pemberi kerja saat memasang lowongan.
+      Urutan di sini = urutan di semua pilihan.</p>
+  </div>
+</div>
+
+<form method="post" class="panel cat-add">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Nama jenis pekerjaan baru<input name="name" maxlength="60" required placeholder="mis. Tukang AC, Satpam, Tukang Jahit"></label>
+  <label>Keterangan <small class="muted">(opsional)</small><input name="description" maxlength="200" placeholder="mis. servis & pasang AC rumah"></label>
+  <button class="btn btn-primary">+ Tambah</button>
+</form>
+
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th style="width: 70px">Urutan</th><th>Jenis pekerjaan</th><th class="num">Pekerja</th><th class="num">Lowongan</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for c in rows %}
+  {% set used = c.workers or c.jobs %}
+  <tr id="kat-{{ c.id }}" class="{{ 'row-muted' if not c.active }}">
+    <td class="nowrap">
+      {% if not loop.first %}{{ post_button(url_for('admin_category_move', cat_id=c.id, direction='atas'), '↑') }}{% endif %}
+      {% if not loop.last %}{{ post_button(url_for('admin_category_move', cat_id=c.id, direction='bawah'), '↓') }}{% endif %}
+    </td>
+    <td>
+      <form method="post" action="{{ url_for('admin_category_update', cat_id=c.id) }}" class="cat-edit"
+            {% if used %}onsubmit="return this.name.value === this.name.defaultValue || confirm('Ganti nama juga akan memperbarui {{ c.workers }} pekerja dan {{ c.jobs }} lowongan yang memakai jenis ini. Lanjutkan?')"{% endif %}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="name" value="{{ c.name }}" maxlength="60" required aria-label="Nama">
+        <input name="description" value="{{ c.description }}" maxlength="200" placeholder="Keterangan" aria-label="Keterangan">
+        <button class="btn btn-ghost btn-sm">Simpan</button>
+      </form>
+    </td>
+    <td class="num">{{ c.workers }}</td>
+    <td class="num">{{ c.jobs }}{% if c.jobs_open %} <small class="muted">({{ c.jobs_open }} buka)</small>{% endif %}</td>
+    <td>{% if c.active %}<span class="badge badge-accepted">Ditampilkan</span>{% else %}<span class="badge badge-closed">Disembunyikan</span>{% endif %}</td>
+    <td class="right nowrap">
+      {{ post_button(url_for('admin_category_toggle', cat_id=c.id), 'Sembunyikan' if c.active else 'Tampilkan') }}
+      {% if not used %}
+        {{ post_button(url_for('admin_category_delete', cat_id=c.id), 'Hapus', 'btn-ghost danger-text', confirm='Hapus jenis pekerjaan "' ~ c.name ~ '"?') }}
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small muted">Jenis yang <strong>disembunyikan</strong> tidak muncul di pilihan baru, tetapi pekerja dan lowongan lama tetap memakainya.
+  Jenis yang masih dipakai tidak bisa dihapus; <strong>ganti nama</strong> akan ikut memperbarui semua pekerja dan lowongan yang memakainya.</p>
+{% endblock %}

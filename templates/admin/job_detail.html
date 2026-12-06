@@ -28,7 +28,17 @@
       <tr>
         <td><a href="{{ url_for('admin_user', user_id=a.worker_id) }}"><strong>{{ a.name }}</strong></a><br><small class="muted">{{ a.category }} · {{ a.city }} · {{ a.phone }}</small></td>
         <td><small class="prewrap">{{ a.message or '—' }}</small></td>
-        <td>{{ status_badge(a.status) }}</td>
+        <td>{{ status_badge(a.status) }}
+          {% if a.status == 'accepted' %}
+          <form method="post" action="{{ url_for('application_period', app_id=a.id) }}" class="period-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <label>Mulai<input type="date" name="work_start" value="{{ a.work_start }}" required></label>
+            <label>Selesai<input type="date" name="work_end" value="{{ a.work_end }}"></label>
+            <button class="btn btn-ghost btn-sm">Simpan</button>
+          </form>
+          {% endif %}
+        </td>
         <td class="nowrap">
           {% for key, label in APP_STATUS_LABELS.items() if key != a.status %}
             {{ post_button(url_for('admin_application_status', app_id=a.id), label, fields={'status': key}) }}
@@ -48,10 +58,10 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Judul<input name="title" value="{{ job.title }}" required></label>
       <label>Kategori
-        <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if job.category == c }}>{{ c }}</option>{% endfor %}</select>
+        <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if job.category == c }}>{{ c }}</option>{% endfor %}{% if job.category and job.category not in CATEGORIES %}<option selected>{{ job.category }}</option>{% endif %}</select>
       </label>
       <div class="grid-2">
-        <label>Kota<input name="city" value="{{ job.city }}" required></label>
+        <label>Kota<input name="city" list="kota-list" autocomplete="off" value="{{ job.city }}" placeholder="Ketik nama kab/kota" required>{% include "_kota.html" %}</label>
         <label>Area<input name="address" value="{{ job.address }}"></label>
         <label>Upah (Rp)<input name="budget" inputmode="numeric" value="{{ job.budget or '' }}"></label>
         <label>Satuan

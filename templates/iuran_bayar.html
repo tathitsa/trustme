@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import iuran_badge, iuran_breakdown %}
+{% block title %}Catat Pembayaran Iuran{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_iuran') if is_admin else url_for('iuran') }}">← Kembali</a></p>
+<div class="detail">
+  <section class="panel">
+    <h1>Catat pembayaran iuran</h1>
+    <p class="muted">Untuk <strong>{{ p.name }}</strong> · KPJ <span class="mono">{{ p.bpjs_kpj }}</span> · {{ iuran_badge(st) }}</p>
+    <div class="callout small">Bayar iuran melalui kanal resmi BPJS Ketenagakerjaan (aplikasi JMO, bank, atau mitra pembayaran)
+      menggunakan nomor KPJ di atas, lalu catat pembayarannya di sini beserta nomor referensi dari bukti bayar.
+      TrustMe <strong>tidak memotong atau menyalurkan uang</strong>.</div>
+    <form method="post" class="form" id="pay-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+      <div class="grid-2">
+        <label>Mulai bulan
+          <select name="start">
+            {% for m in months %}<option value="{{ m }}" {{ 'selected' if form.start == m }}>{{ m|bulan }}{{ ' (bulan ini)' if m == st.this_month }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Jumlah bulan
+          <select name="count">{% for n in range(1, 13) %}<option value="{{ n }}" {{ 'selected' if (form.count or '1')|string == n|string }}>{{ n }} bulan</option>{% endfor %}</select>
+        </label>
+        <label>Cara pembayaran
+          <select name="method" required><option value="">— pilih —</option>{% for m in PAY_METHODS %}<option {{ 'selected' if form.method == m }}>{{ m }}</option>{% endfor %}</select>
+        </label>
+        <label>Tanggal bayar<input type="date" name="paid_on" value="{{ form.paid_on }}" max="{{ today }}" required></label>
+      </div>
+      <label>No referensi / kode bayar <small class="muted">(dari bukti pembayaran)</small><input name="reference" value="{{ form.reference or '' }}" maxlength="60" required></label>
+      {% if is_admin %}
+      <div class="grid-2">
+        <label>Dibayar oleh
+          <select name="payer_type" required><option value="">— pilih —</option>{% for k, v in PAYER_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if form.payer_type == k }}>{{ v }}</option>{% endfor %}</select>
+        </label>
+        <label>Nama pembayar<input name="payer_name" value="{{ form.payer_name or '' }}" placeholder="mis. Ibu Sari / Yayasan X"></label>
+      </div>
+      {% else %}
+      <p class="small muted">Dicatat sebagai dibayar oleh <strong>{{ current_user.name }}</strong> ({{ 'pekerja sendiri' if current_user.role == 'worker' else 'majikan' }}).</p>
+      {% endif %}
+      <p class="total-line">Total: <strong id="total">{{ calc.total|rupiah }}</strong></p>
+      <button class="btn btn-primary btn-block">Simpan pembayaran</button>
+    </form>
+  </section>
+  <aside class="panel">
+    <h3 class="mt0">Iuran per bulan</h3>
+    {{ iuran_breakdown(calc) }}
+    <p class="small muted">Program {{ 'JKK + JKM + JHT' if p.bpjs_jht else 'JKK + JKM' }}. Tarif: JKK {{ cfg.jkk_persen|persen }}% penghasilan,
+      JKM {{ cfg.jkm_nominal|rupiah }}{% if p.bpjs_jht %}, JHT {{ cfg.jht_persen|persen }}%{% endif %}.</p>
+  </aside>
+</div>
+<script>
+  (function () {
+    var f = document.getElementById('pay-form'), per = {{ calc.total }};
+    function upd() {
+      var n = parseInt(f.elements.count.value, 10) || 1;
+      document.getElementById('total').textContent = 'Rp' + (per * n).toLocaleString('id-ID') + (n > 1 ? ' (' + n + ' bulan)' : '');
+    }
+    f.elements.count.addEventListener('change', upd); upd();
+  })();
+</script>
+{% endblock %}

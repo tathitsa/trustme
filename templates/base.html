@@ -14,9 +14,12 @@
     <nav class="nav">
       {% if current_user.role == 'admin' %}
         <a href="{{ url_for('admin_report') }}" class="{{ 'active' if request.endpoint == 'admin_report' }}">Laporan</a>
-        <a href="{{ url_for('admin_users') }}" class="{{ 'active' if request.endpoint.startswith('admin_user') }}">Pengguna</a>
-        <a href="{{ url_for('admin_jobs') }}" class="{{ 'active' if request.endpoint.startswith('admin_job') }}">Lowongan</a>
-        <a href="{{ url_for('admin_applications') }}" class="{{ 'active' if request.endpoint.startswith('admin_application') }}">Lamaran</a>
+        <a href="{{ url_for('admin_users') }}" class="{{ 'active' if (request.endpoint or '').startswith('admin_user') }}">Pengguna</a>
+        <a href="{{ url_for('admin_jobs') }}" class="{{ 'active' if (request.endpoint or '').startswith('admin_job') }}">Lowongan</a>
+        <a href="{{ url_for('admin_applications') }}" class="{{ 'active' if (request.endpoint or '').startswith('admin_application') }}">Lamaran</a>
+        <a href="{{ url_for('admin_categories') }}" class="{{ 'active' if (request.endpoint or '').startswith('admin_categor') }}">Jenis Pekerjaan</a>
+        <a href="{{ url_for('admin_bpjs') }}" class="{{ 'active' if (request.endpoint or '').startswith('admin_bpjs') }}">Laporan BPJS</a>
+        <a href="{{ url_for('admin_iuran') }}" class="{{ 'active' if (request.endpoint or '').startswith('admin_iuran') or request.endpoint == 'iuran_bayar' }}">Iuran BPJS</a>
       {% else %}
       <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">Beranda</a>
       {% endif %}
@@ -27,6 +30,9 @@
       {% else %}
         <a href="{{ url_for('jobs') }}" class="{{ 'active' if request.endpoint in ('jobs', 'job_detail') }}">Cari Kerja</a>
         <a href="{{ url_for('my_applications') }}" class="{{ 'active' if request.endpoint == 'my_applications' }}">Lamaran Saya</a>
+      {% endif %}
+      {% if current_user.role != 'admin' %}
+        <a href="{{ url_for('iuran') }}" class="{{ 'active' if request.endpoint in ('iuran', 'iuran_bayar') }}">Iuran BPJS</a>
       {% endif %}
       <a href="{{ url_for('profile') }}" class="{{ 'active' if request.endpoint == 'profile' }}">Profil</a>
     </nav>

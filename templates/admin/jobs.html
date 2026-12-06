@@ -18,7 +18,7 @@
   <input name="q" value="{{ q }}" placeholder="Cari judul, kota, pemberi kerja">
   <select name="category">
     <option value="">Semua bidang</option>
-    {% for c in CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
+    {% for c in ALL_CATEGORIES %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
   </select>
   <button class="btn btn-primary">Cari</button>
   {% if q or category %}<a class="btn btn-ghost" href="{{ url_for('admin_jobs', status=status) }}">Reset</a>{% endif %}

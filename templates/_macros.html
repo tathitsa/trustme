@@ -60,3 +60,18 @@
   <button class="btn btn-sm {{ cls }}">{{ label }}</button>
 </form>
 {% endmacro %}
+
+{% macro iuran_badge(st) -%}
+<span class="badge iuran-{{ st.code }}">{{ st.label }}</span>
+{%- endmacro %}
+
+{# Rincian iuran per bulan #}
+{% macro iuran_breakdown(calc) %}
+<table class="table compact breakdown">
+  <tr><td>Penghasilan yang dilaporkan</td><td class="num">{{ calc.income|rupiah }}</td></tr>
+  <tr><td>Jaminan Kecelakaan Kerja (JKK)</td><td class="num">{{ calc.jkk|rupiah }}</td></tr>
+  <tr><td>Jaminan Kematian (JKM)</td><td class="num">{{ calc.jkm|rupiah }}</td></tr>
+  {% if calc.jht %}<tr><td>Jaminan Hari Tua (JHT)</td><td class="num">{{ calc.jht|rupiah }}</td></tr>{% endif %}
+  <tr class="total"><td>Iuran per bulan</td><td class="num">{{ calc.total|rupiah }}</td></tr>
+</table>
+{% endmacro %}

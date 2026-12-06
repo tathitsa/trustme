@@ -22,7 +22,7 @@
       <label>Nama lengkap<input name="name" value="{{ form.name or '' }}" required></label>
       <label>Email<input type="email" name="email" value="{{ form.email or '' }}" required></label>
       <label>Nomor HP<input name="phone" value="{{ form.phone or '' }}" required></label>
-      <label>Kota<input name="city" value="{{ form.city or '' }}" required></label>
+      <label>Kota<input name="city" list="kota-list" autocomplete="off" value="{{ form.city or '' }}" placeholder="Ketik nama kab/kota" required>{% include "_kota.html" %}</label>
       <label>Kata sandi awal<input type="password" name="password" minlength="6" required autocomplete="new-password"></label>
     </div>
     <div class="form-actions">

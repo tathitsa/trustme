@@ -77,11 +77,19 @@
     {% if a.message %}<p class="prewrap quote">{{ a.message }}</p>{% endif %}
     {% if a.status == 'accepted' %}
       <div class="contact">📞 <a href="tel:{{ a.phone }}">{{ a.phone }}</a> · ✉️ <a href="mailto:{{ a.email }}">{{ a.email }}</a></div>
+      <form method="post" action="{{ url_for('application_period', app_id=a.id) }}" class="period-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Mulai bekerja<input type="date" name="work_start" value="{{ a.work_start }}" required></label>
+        <label>Selesai bekerja<input type="date" name="work_end" value="{{ a.work_end }}"></label>
+        <button class="btn btn-ghost btn-sm">Simpan periode kerja</button>
+        <small class="muted">{{ 'Masih bekerja — isi tanggal selesai saat pekerjaan berakhir.' if not a.work_end else 'Pekerjaan selesai.' }}</small>
+      </form>
     {% endif %}
     <div class="row-actions">
       {% if a.status != 'accepted' %}
-      <form method="post" action="{{ url_for('application_decide', app_id=a.id, decision='accept') }}">
+      <form method="post" action="{{ url_for('application_decide', app_id=a.id, decision='accept') }}" class="period-form" style="margin-top:0">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Mulai bekerja<input type="date" name="work_start" value="{{ job.start_date or today }}" required></label>
         <button class="btn btn-primary btn-sm">Terima</button>
       </form>
       {% endif %}

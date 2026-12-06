@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros.html" import post_button with context %}
+{% block title %}Iuran BPJS{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Iuran BPJS Ketenagakerjaan</h1>
+    <p class="muted">Peserta BPU yang terdaftar (punya KPJ) dan status iurannya per bulan. Belum bayar = tidak aktif.</p>
+  </div>
+  <div class="actions no-print">
+    <a class="btn btn-ghost" href="{{ url_for('admin_iuran_settings') }}">⚙ Pengaturan tarif</a>
+    <a class="btn btn-primary" href="{{ url_for('admin_iuran_export', bulan=period) }}">⬇ Excel {{ period|bulan }}</a>
+  </div>
+</div>
+
+<div class="panel filters-bpjs month-bar">
+  <div class="month-nav">
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('admin_iuran', bulan=prev, tampil=show) }}">←</a>
+    <strong>{{ period|bulan }}</strong>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('admin_iuran', bulan=next, tampil=show) }}">→</a>
+    {% if period != this %}<a class="small" href="{{ url_for('admin_iuran', tampil=show) }}">ke bulan ini</a>{% endif %}
+  </div>
+  <div class="tabs" style="margin: 0; border: 0">
+    {% for key, label in [('', 'Semua'), ('belum', 'Belum bayar'), ('sudah', 'Sudah bayar')] %}
+    <a class="{{ 'active' if show == key }}" href="{{ url_for('admin_iuran', bulan=period, tampil=key) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><small>Peserta terdaftar</small><strong>{{ s.registered }}</strong><span>berstatus "Terdaftar" (punya KPJ)</span></div>
+  <div class="kpi kpi-ok"><small>Aktif {{ period|bulan }}</small><strong>{{ s.active }}</strong><span>iuran bulan ini sudah dibayar</span></div>
+  <div class="kpi kpi-warn"><small>Tidak aktif</small><strong>{{ s.inactive }}</strong><span>iuran belum dibayar</span></div>
+  <div class="kpi"><small>Iuran terkumpul</small><strong>{{ s.total|rupiah }}</strong>
+    <span>{% for b in s.by_payer if b.n %}{{ b.label }}: {{ b.n }}{{ ' · ' if not loop.last }}{% else %}belum ada{% endfor %}</span></div>
+</div>
+
+<div class="report-grid">
+  <section class="panel">
+    <h2 class="panel-title">Daftar peserta — {{ period|bulan }}</h2>
+    {% if rows %}
+    <div class="table-wrap flat">
+    <table class="table compact">
+      <thead><tr><th>Peserta</th><th>Status</th><th class="num">Iuran</th><th>Pembayaran</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('admin_user', user_id=r.w.id) }}"><strong>{{ r.w.name }}</strong></a><br><small class="mono">KPJ {{ r.w.bpjs_kpj or '—' }}</small></td>
+        <td>{% if r.pay %}<span class="badge iuran-active">Aktif</span>{% else %}<span class="badge iuran-inactive">Tidak aktif</span>{% endif %}</td>
+        <td class="num">{{ (r.pay.amount if r.pay else r.calc.total)|rupiah }}</td>
+        <td><small>{% if r.pay %}{{ r.pay.payer_name }} ({{ PAYER_TYPES[r.pay.payer_type]|lower }})<br>{{ r.pay.method }} · {{ r.pay.reference }} · {{ r.pay.paid_on|tgl }}{% else %}—{% endif %}</small></td>
+        <td class="right nowrap">
+          {% if r.pay %}
+            {{ post_button(url_for('admin_iuran_delete', cid=r.pay.id), 'Hapus', 'btn-ghost danger-text', confirm='Hapus catatan pembayaran ini? Peserta akan berstatus tidak aktif untuk bulan ini.') }}
+          {% else %}
+            <a class="btn btn-primary btn-sm" href="{{ url_for('iuran_bayar', worker_id=r.w.id, start=period, next=request.full_path) }}">Catat bayar</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted">Tidak ada peserta pada filter ini. Peserta muncul setelah status BPJS-nya "Terdaftar" dengan nomor KPJ.</p>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2 class="panel-title">Iuran 6 bulan terakhir</h2>
+    <div class="mini-trend">
+      {% for t in trend %}
+      <div class="{{ 'cur' if t.period == period }}" title="{{ t.period|bulan }}: {{ t.n }} peserta, {{ t.total|rupiah }}">
+        <i style="height: {{ (t.total / trend_max * 100)|round(1) }}%"></i>
+        <span>{{ t.period|bulan }}<br><b>{{ t.n }}</b></span>
+      </div>
+      {% endfor %}
+    </div>
+    <h3>Tarif berlaku</h3>
+    <p class="small">JKK {{ cfg.jkk_persen|persen }}% × penghasilan · JKM {{ cfg.jkm_nominal|rupiah }} ·
+      JHT (opsional) {{ cfg.jht_persen|persen }}% · penghasilan minimum {{ cfg.penghasilan_min|rupiah }} ·
+      jatuh tempo tanggal {{ cfg.jatuh_tempo }} setiap bulan.</p>
+  </section>
+</div>
+{% endblock %}

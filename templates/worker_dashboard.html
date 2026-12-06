@@ -12,6 +12,24 @@
   </div>
 </div>
 
+{% if st and st.code == 'inactive' %}
+<div class="callout callout-danger">
+  <strong>BPJS Ketenagakerjaan Anda tidak aktif bulan ini</strong> — iuran {{ st.this_month|bulan }} belum dibayar
+  (jatuh tempo {{ st.due|tgl }}). Iuran bisa dibayar sendiri atau oleh majikan.
+  <a href="{{ url_for('iuran') }}">Lihat iuran →</a>
+</div>
+{% elif st and st.code == 'active' %}
+<div class="callout" style="background: var(--primary-soft); border-color: #b9e0d3">
+  🛡️ <strong>BPJS Ketenagakerjaan aktif</strong> — {{ st.label|lower }}. <a href="{{ url_for('iuran') }}">Riwayat iuran →</a>
+</div>
+{% endif %}
+{% if profile and profile.bpjs_status == 'belum' and (not profile.nik or not profile.birth_date or not profile.address or not profile.bpjs_consent_at) %}
+<div class="callout">
+  <strong>Dapatkan perlindungan BPJS Ketenagakerjaan</strong> — lengkapi NIK, tanggal lahir, alamat, dan berikan persetujuan
+  agar TrustMe dapat mendaftarkan Anda sebagai peserta Bukan Penerima Upah (BPU).
+  <a href="{{ url_for('profile') }}#bpjs">Lengkapi data →</a>
+</div>
+{% endif %}
 {% if profile and (not profile.skills or not profile.rate) %}
 <div class="callout">
   <strong>Lengkapi profil Anda</strong> — tambahkan keahlian, pengalaman, dan tarif agar pemberi kerja lebih yakin memilih Anda.

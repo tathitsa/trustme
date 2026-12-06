@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Pengaturan Iuran{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_iuran') }}">← Kembali ke iuran BPJS</a></p>
+<div class="panel narrow">
+  <h1>Pengaturan tarif iuran BPU</h1>
+  <p class="muted">Sesuaikan dengan ketentuan BPJS Ketenagakerjaan yang berlaku. Perubahan hanya berlaku untuk pembayaran yang dicatat sesudahnya;
+    catatan lama tetap memakai tarif saat dibayar.</p>
+  <form method="post" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid-2">
+      <label>JKK (% dari penghasilan)<input name="jkk_persen" value="{{ cfg.jkk_persen|persen }}" inputmode="decimal" required></label>
+      <label>JKM (Rp per bulan)<input name="jkm_nominal" value="{{ cfg.jkm_nominal }}" inputmode="numeric" required></label>
+      <label>JHT opsional (% dari penghasilan)<input name="jht_persen" value="{{ cfg.jht_persen|persen }}" inputmode="decimal" required></label>
+      <label>Penghasilan minimum dilaporkan (Rp)<input name="penghasilan_min" value="{{ cfg.penghasilan_min }}" inputmode="numeric" required></label>
+      <label>Jatuh tempo (tanggal tiap bulan)<input type="number" min="1" max="28" name="jatuh_tempo" value="{{ cfg.jatuh_tempo }}" required></label>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary">Simpan</button></div>
+  </form>
+  <h3>Contoh dengan tarif saat ini</h3>
+  <p class="small">Penghasilan {{ example.income|rupiah }}: JKK + JKM = <strong>{{ example.total|rupiah }}</strong>/bulan;
+    dengan JHT = <strong>{{ example_jht.total|rupiah }}</strong>/bulan.</p>
+  <p class="small muted">Nilai bawaan: JKK {{ defaults.jkk_persen }}%, JKM Rp{{ defaults.jkm_nominal }}, JHT {{ defaults.jht_persen }}%,
+    penghasilan minimum Rp{{ defaults.penghasilan_min }}, jatuh tempo tanggal {{ defaults.jatuh_tempo }}.</p>
+</div>
+{% endblock %}

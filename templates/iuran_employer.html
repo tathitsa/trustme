@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import iuran_badge %}
+{% block title %}Iuran BPJS Pekerja{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Iuran BPJS pekerja Anda</h1>
+    <p class="muted">Anda dapat membayarkan iuran BPJS Ketenagakerjaan (BPU) untuk pekerja yang pernah Anda terima.
+      Iuran dibayar <strong>per bulan</strong>; bulan yang belum dibayar membuat perlindungan pekerja <strong>tidak aktif</strong>.</p>
+  </div>
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>Pekerja</th><th>Status BPJS bulan ini</th><th class="num">Iuran / bulan</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td><strong>{{ r.w.name }}</strong><br><small class="muted">{{ r.w.category }} · {{ r.w.city }}{% if r.w.ongoing %} · masih bekerja{% endif %}</small></td>
+    <td>{{ iuran_badge(r.st) }}
+      {% if r.st.code == 'inactive' %}<br><small class="muted">jatuh tempo {{ r.st.due|tgl }}</small>{% endif %}
+      {% if r.st.code == 'unregistered' %}<br><small class="muted">pekerja perlu didaftarkan dulu</small>{% endif %}</td>
+    <td class="num">{% if r.st.code != 'unregistered' %}{{ r.calc.total|rupiah }}<br><small class="muted">{{ 'JKK+JKM+JHT' if r.w.bpjs_jht else 'JKK+JKM' }}</small>{% else %}—{% endif %}</td>
+    <td class="right">{% if r.st.code != 'unregistered' %}<a class="btn btn-sm {{ 'btn-primary' if r.st.code == 'inactive' else 'btn-ghost' }}" href="{{ url_for('iuran_bayar', worker_id=r.w.id) }}">Bayar iuran</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="empty"><p>Belum ada pekerja yang Anda terima. Iuran BPJS bisa dibayarkan setelah Anda menerima pelamar.</p></div>
+{% endif %}
+
+{% if paid_by_me %}
+<h2 class="section-title">Iuran yang sudah Anda bayarkan</h2>
+<div class="table-wrap">
+<table class="table compact">
+  <thead><tr><th>Bulan</th><th>Pekerja</th><th class="num">Jumlah</th><th>Cara bayar</th><th>Tanggal</th></tr></thead>
+  <tbody>
+  {% for c in paid_by_me %}
+  <tr><td>{{ c.period|bulan }}</td><td>{{ c.worker_name }}</td><td class="num">{{ c.amount|rupiah }}</td><td><small>{{ c.method }} · {{ c.reference }}</small></td><td><small>{{ c.paid_on|tgl }}</small></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

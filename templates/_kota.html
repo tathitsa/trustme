@@ -1,0 +1,2 @@
+{# Daftar 514 kabupaten/kota se-Indonesia untuk isian kota (pakai list="kota-list") #}
+<datalist id="kota-list">{% for k in KOTA %}<option value="{{ k.nama }}">{{ k.provinsi }}</option>{% endfor %}</datalist>
