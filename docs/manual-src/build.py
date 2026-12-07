@@ -10,6 +10,7 @@ os.makedirs(OUT, exist_ok=True)
 DOCS = [
     ("majikan.html", "Panduan-Majikan-AndalanKita.pdf", "Panduan Majikan"),
     ("pekerja.html", "Panduan-Pekerja-AndalanKita.pdf", "Panduan Pekerja"),
+    ("admin.html", "Panduan-Admin-AndalanKita.pdf", "Panduan Admin"),
 ]
 FOOTER = ('<div style="width:100%;font-size:8px;color:#888;padding:0 15mm;display:flex;justify-content:space-between;'
           'font-family:Helvetica,Arial,sans-serif"><span>Andalan Kita · {title}</span>'

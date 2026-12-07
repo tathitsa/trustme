@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Panduan Admin Andalan Kita</title><link rel="stylesheet" href="style.css">
+<style>.step { break-inside: auto; } li, .note, .pair, .shot, tr { break-inside: avoid; } h2 { break-after: avoid; }</style></head>
+<body>
+<div class="cover">
+  <div class="brand"><img class="logo" src="img/logo.svg" alt="">
+    <div><h1>Panduan Admin</h1><div class="sub">Pengelola platform & pelaporan BPJS · Andalan Kita</div></div></div>
+  <div class="meta">Masuk dengan akun admin di:<br><strong>https://tathitsa.pythonanywhere.com</strong></div>
+</div>
+
+<div class="flow">
+  <div><b>1</b>Pantau laporan</div>
+  <div><b>2</b>Kelola pengguna &amp; data</div>
+  <div><b>3</b>Atur jenis pekerjaan</div>
+  <div><b>4</b>Laporan BPJS bulanan</div>
+  <div><b>5</b>Pantau iuran BPJS</div>
+</div>
+
+<div class="step">
+<h2><span class="n">1</span>Masuk dan menu admin</h2>
+<p>Masuk lewat <span class="ui">Masuk</span> dengan email dan kata sandi admin. Admin langsung dibawa ke halaman <span class="ui">Laporan</span>. Menu admin:</p>
+<table class="faq">
+  <tr><td>Laporan</td><td>Ringkasan angka platform, tren 6 bulan, per bidang dan kota, ekspor CSV.</td></tr>
+  <tr><td>Pengguna · Lowongan · Lamaran</td><td>Melihat, mencari, mengubah, menonaktifkan, dan menghapus data.</td></tr>
+  <tr><td>Jenis Pekerjaan</td><td>Mengatur daftar bidang kerja yang bisa dipilih pengguna.</td></tr>
+  <tr><td>Laporan BPJS</td><td>Daftar tenaga kerja per periode untuk didaftarkan ke BPJS Ketenagakerjaan.</td></tr>
+  <tr><td>Iuran BPJS</td><td>Status iuran bulanan peserta, pencatatan pembayaran, dan tarif.</td></tr>
+</table>
+<div class="note green">Admin baru dibuat dari <span class="ui">Pengguna → + Tambah pengguna</span> (pilih peran Administrator). Admin tidak bisa mendaftar lewat halaman daftar biasa.</div>
+</div>
+
+<div class="step">
+<h2><span class="n">2</span>Laporan &amp; ringkasan</h2>
+<div class="pair">
+  <img class="shot w45" src="img/a_laporan.png">
+  <div>
+    <ul>
+      <li>Kartu atas: total pengguna, pekerja siap kerja, lowongan dibuka, lamaran, tingkat penerimaan, dan pertumbuhan 30 hari. Klik kartu untuk membuka datanya.</li>
+      <li>Di bawahnya: <b>tren 6 bulan</b>, <b>kota teratas</b>, dan <b>penawaran vs permintaan per bidang</b>. Tanda <span class="badge b-no">Kekurangan pekerja</span> berarti ada lowongan tetapi tidak ada pekerja yang tersedia.</li>
+      <li><span class="ui">⬇ CSV</span> mengunduh data pengguna, lowongan, atau lamaran (bisa dibuka di Excel). <span class="ui">Cetak / PDF</span> mencetak laporan.</li>
+    </ul>
+  </div>
+</div>
+</div>
+
+<div class="step">
+<h2><span class="n">3</span>Kelola pengguna, lowongan, dan lamaran</h2>
+<img class="shot w60" src="img/a_pengguna.png">
+<ul>
+  <li><b>Cari &amp; saring</b> pengguna berdasarkan peran, status, atau <b>Kota belum sesuai daftar</b> (data lama yang kotanya perlu dipilih ulang).</li>
+  <li>Klik <span class="ui">Detail</span> untuk melihat <b>resume pekerja</b> (bisa dicetak), riwayat lamaran dan iuran, lalu mengubah data.</li>
+  <li><span class="ui">Nonaktifkan</span>: pengguna langsung keluar dan tidak bisa masuk; lowongan/profilnya disembunyikan. Pilih ini daripada <b>Hapus permanen</b>, yang ikut menghapus semua lowongan dan lamarannya.</li>
+  <li><b>Lupa kata sandi</b>: buka detail pengguna → <span class="ui">Atur ulang kata sandi</span>, lalu sampaikan kata sandi baru kepada pengguna secara pribadi.</li>
+  <li>Menu <span class="ui">Lowongan</span> dan <span class="ui">Lamaran</span>: ubah, buka/tutup, ubah status lamaran, atau hapus data yang tidak pantas.</li>
+</ul>
+</div>
+
+<div class="step">
+<h2><span class="n">4</span>Jenis pekerjaan</h2>
+<div class="pair">
+  <img class="shot w45" src="img/a_kategori.png">
+  <div>
+    <ol>
+      <li>Tambah jenis baru di kolom atas, lalu klik <span class="ui">+ Tambah</span>. Jenis baru langsung muncul di pilihan pendaftaran dan lowongan.</li>
+      <li>Ganti nama dengan mengetik lalu klik <span class="ui">Simpan</span>. Semua pekerja dan lowongan yang memakainya ikut diperbarui.</li>
+      <li>Atur urutan dengan <span class="ui">↑</span> <span class="ui">↓</span>.</li>
+      <li><span class="ui">Sembunyikan</span> jenis yang tidak dipakai lagi (data lama tetap aman). <span class="ui">Hapus</span> hanya tersedia bila belum dipakai siapa pun.</li>
+    </ol>
+  </div>
+</div>
+</div>
+
+<h2><span class="n">5</span>Laporan BPJS Ketenagakerjaan (peserta BPU)</h2>
+<p>Laporan ini menghitung <b>pekerja informal yang benar-benar bekerja</b> lewat Andalan Kita pada periode tertentu, lalu menyiapkan datanya untuk didaftarkan ke BPJS Ketenagakerjaan sebagai peserta <b>Bukan Penerima Upah (BPU)</b>.</p>
+
+<div class="cols">
+  <div class="note green" style="margin:0">
+    <b>Siapa yang dihitung?</b> Pekerja yang lamarannya <b>diterima</b> dan periode kerjanya (tanggal mulai–selesai yang dicatat majikan) bersinggungan dengan periode laporan.
+    <b>Hari kerja</b> dihitung sampai hari ini; pekerjaan yang belum dimulai tidak dihitung, dan hari yang tumpang-tindih dari dua majikan dihitung sekali.
+  </div>
+  <div class="note" style="margin:0">
+    <b>"Siap diajukan"</b> bila: NIK, tanggal lahir, dan alamat lengkap, <b>pekerja sudah memberi persetujuan</b>, dan status BPJS masih <i>Belum terdaftar</i>. Hanya pekerja ini yang masuk lembar <i>Siap Diajukan</i> di Excel.
+  </div>
+</div>
+
+<div class="step">
+<h2 style="font-size:12pt"><span class="n">A</span>Pilih periode dan baca ringkasan</h2>
+<img class="shot w65" src="img/a_bpjs_atas.png">
+<ol>
+  <li>Klik menu <span class="ui">Laporan BPJS</span>. Pilih periode cepat (<span class="ui">Bulan ini</span>, <span class="ui">Bulan lalu</span>, <span class="ui">Kuartal ini</span>, <span class="ui">Tahun ini</span>) atau isi <b>Dari/Sampai tanggal</b>. Saring jenis pekerjaan, kota, atau status BPJS bila perlu, lalu <span class="ui">Terapkan</span>.</li>
+  <li>Baca empat kartu: <b>tenaga kerja bekerja dalam periode</b> (angka utama untuk laporan, termasuk total hari kerja, jumlah majikan, dan L/P), <b>siap diajukan</b>, <b>data belum lengkap</b>, serta <b>sudah diajukan/terdaftar</b>.</li>
+</ol>
+</div>
+
+<div class="step">
+<h2 style="font-size:12pt"><span class="n">B</span>Periksa daftar dan lengkapi data</h2>
+<img class="shot w65" src="img/a_bpjs_tabel.png">
+<ol>
+  <li>Kolom <b>Kelengkapan</b> menunjukkan <span class="badge b-ok">Lengkap</span> atau kekurangannya, mis. <i>Kurang: alamat, persetujuan pekerja</i>. NIK disamarkan di layar; NIK lengkap ada di detail pekerja dan di Excel.</li>
+  <li>Untuk pekerja yang belum lengkap, klik namanya. Admin dapat membetulkan NIK, tanggal lahir, jenis kelamin, dan alamat di kotak <b>Data BPJS</b>.</li>
+  <li><b>Persetujuan hanya bisa diberikan oleh pekerja sendiri</b> lewat menu Profil. Hubungi pekerja dan minta ia mencentang persetujuan.</li>
+</ol>
+<div class="pair">
+  <img class="shot w45" src="img/a_user_bpjs.png">
+  <img class="shot" style="width:17%" src="img/a_user_edit.png">
+  <div><p class="cap" style="margin-top:8px">Kiri: data BPJS di detail pekerja (terlihat persetujuan belum diberikan). Kanan: kotak <b>Data BPJS</b> untuk membetulkan data, mengubah status, dan mengisi nomor KPJ.</p></div>
+</div>
+</div>
+
+<div class="step">
+<h2 style="font-size:12pt"><span class="n">C</span>Unduh Excel dan kirim ke BPJS Ketenagakerjaan</h2>
+<ol>
+  <li>Klik <span class="ui">⬇ Unduh Excel untuk BPJS</span>. File <i>andalankita-bpjs-bpu-(periode).xlsx</i> berisi tiga lembar:</li>
+</ol>
+<table class="faq">
+  <tr><td>Rekap</td><td>Judul &amp; periode, jumlah tenaga kerja, hari kerja, majikan, siap diajukan, belum lengkap, L/P, serta rekap per jenis pekerjaan dan kota. Dipakai sebagai <b>laporan resmi jumlah tenaga kerja informal</b>.</td></tr>
+  <tr><td>Siap Diajukan</td><td>Daftar peserta untuk didaftarkan: NIK, nama, tanggal lahir, jenis kelamin, HP, email, alamat, kota, jenis pekerjaan, pemberi kerja, periode kerja, hari kerja, upah, tanggal persetujuan.</td></tr>
+  <tr><td>Semua Pekerja</td><td>Semua yang bekerja di periode itu, termasuk status BPJS, nomor KPJ, dan kekurangan data.</td></tr>
+</table>
+<ol start="2">
+  <li>Serahkan lembar <b>Rekap</b> dan <b>Siap Diajukan</b> ke kantor cabang BPJS Ketenagakerjaan sesuai prosedur yang disepakati. Jika BPJS memakai template unggah sendiri, salin kolomnya sesuai urutan template tersebut.</li>
+  <li>Setelah dikirim, klik <span class="ui">Tandai … pekerja sudah diajukan</span> (di atas daftar). Status mereka berubah menjadi <span class="badge b-wait">Sudah diajukan</span> sehingga tidak terkirim dua kali.</li>
+  <li>Setelah BPJS menerbitkan <b>nomor KPJ</b>, buka detail tiap pekerja → kotak <b>Data BPJS</b> → <b>Status BPJS: Terdaftar</b>, isi <b>No KPJ</b>, lalu <span class="ui">Simpan</span>. Mulai saat itu iuran pekerja bisa dicatat.</li>
+</ol>
+<div class="note red"><b>Data pribadi.</b> File Excel memuat NIK dan alamat. Kirim hanya ke BPJS lewat jalur resmi, jangan dibagikan di grup chat, dan hapus salinan yang tidak diperlukan.</div>
+</div>
+
+<div class="step">
+<h2><span class="n">6</span>Iuran BPJS</h2>
+<div class="pair">
+  <img class="shot w45" src="img/a_iuran.png">
+  <div>
+    <ul>
+      <li>Pilih bulan dengan <span class="ui">←</span> <span class="ui">→</span>. Setiap peserta <i>Terdaftar</i> berstatus <span class="badge b-ok">Aktif</span> (iuran bulan itu sudah dibayar) atau <span class="badge b-no">Tidak aktif</span>. Saring <span class="ui">Belum bayar</span> untuk menindaklanjuti.</li>
+      <li>Iuran dibayar <b>majikan, pekerja, atau orang lain</b> lewat kanal resmi BPJS (JMO, bank, mitra). Pembayaran oleh <b>orang lain</b> dicatat admin: <span class="ui">Catat bayar</span> → pilih "Orang lain", isi nama pembayar dan nomor referensi.</li>
+      <li>Salah catat? Klik <span class="ui">Hapus</span> pada baris itu, lalu catat ulang.</li>
+      <li><span class="ui">⬇ Excel</span> mengunduh rekap iuran bulan yang dipilih.</li>
+      <li><span class="ui">⚙ Pengaturan tarif</span>: sesuaikan JKK, JKM, JHT, penghasilan minimum, dan tanggal jatuh tempo bila ketentuan BPJS berubah. Perubahan hanya berlaku untuk pembayaran berikutnya.</li>
+    </ul>
+  </div>
+</div>
+</div>
+
+<div class="step">
+<h2><span class="n">✓</span>Daftar periksa bulanan admin</h2>
+<table class="faq">
+  <tr><td>Awal bulan</td><td>Buka <b>Laporan BPJS</b> periode <i>Bulan lalu</i> → lengkapi data yang kurang → unduh Excel → kirim ke BPJS → <b>Tandai sudah diajukan</b>.</td></tr>
+  <tr><td>Saat KPJ terbit</td><td>Ubah status pekerja menjadi <b>Terdaftar</b> dan isi nomor KPJ.</td></tr>
+  <tr><td>Sebelum jatuh tempo (tgl 15)</td><td>Buka <b>Iuran BPJS</b> → saring <i>Belum bayar</i> → ingatkan majikan/pekerja yang belum membayar.</td></tr>
+  <tr><td>Setiap bulan</td><td>Login ke PythonAnywhere dan klik <b>Run until 1 month from today</b>; unduh cadangan <i>trustme.db</i> dari tab Files.</td></tr>
+  <tr><td>Kapan saja</td><td>Periksa pengguna dengan <b>Kota belum sesuai daftar</b>; nonaktifkan akun yang menyalahgunakan layanan; batasi jumlah akun admin.</td></tr>
+</table>
+</div>
+</body></html>

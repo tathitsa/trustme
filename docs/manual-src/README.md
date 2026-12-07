@@ -1,6 +1,6 @@
 # Sumber user manual
 
-`majikan.html` dan `pekerja.html` dicetak ke PDF A4 dengan Chrome (Playwright).
+`majikan.html`, `pekerja.html`, dan `admin.html` dicetak ke PDF A4 dengan Chrome (Playwright).
 Screenshot di `img/` diambil otomatis dari server contoh (data dari `seed.py`).
 
 ```bash
