@@ -26,7 +26,7 @@
       {% endif %}
       {% if current_user.role == 'admin' %}
       {% elif current_user.role == 'employer' %}
-        <a href="{{ url_for('workers') }}" class="{{ 'active' if request.endpoint in ('workers', 'worker_detail') }}">Cari Tukang</a>
+        <a href="{{ url_for('workers') }}" class="{{ 'active' if request.endpoint in ('workers', 'worker_detail') }}">Cari Pekerja</a>
         <a href="{{ url_for('job_new') }}" class="{{ 'active' if request.endpoint == 'job_new' }}">Pasang Lowongan</a>
       {% else %}
         <a href="{{ url_for('jobs') }}" class="{{ 'active' if request.endpoint in ('jobs', 'job_detail') }}">Cari Kerja</a>
@@ -64,6 +64,6 @@
   {% block content %}{% endblock %}
 </main>
 
-<footer class="footer container"><strong>Andalan Kita</strong> — tukang terpercaya, kerja terlindungi.</footer>
+<footer class="footer container"><strong>Andalan Kita</strong> — pekerja terpercaya, kerja terlindungi.</footer>
 </body>
 </html>

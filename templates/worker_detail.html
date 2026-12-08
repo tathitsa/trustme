@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ w.name }}{% endblock %}
 {% block content %}
-{% if current_user.role == 'employer' %}<p><a href="{{ url_for('workers') }}">← Kembali ke daftar tukang</a></p>{% endif %}
+{% if current_user.role == 'employer' %}<p><a href="{{ url_for('workers') }}">← Kembali ke daftar pekerja</a></p>{% endif %}
 <div class="detail">
   <article class="panel">
     <div class="applicant-head">

@@ -9,7 +9,7 @@ OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
 DOCS = [
     ("majikan.html", "Panduan-Majikan-AndalanKita.pdf", "Panduan Majikan"),
-    ("pekerja.html", "Panduan-Pekerja-AndalanKita.pdf", "Panduan Pekerja"),
+    ("pekerja.html", "Panduan-PencariKerja-AndalanKita.pdf", "Panduan Pencari Kerja"),
     ("admin.html", "Panduan-Admin-AndalanKita.pdf", "Panduan Admin"),
 ]
 FOOTER = ('<div style="width:100%;font-size:8px;color:#888;padding:0 15mm;display:flex;justify-content:space-between;'

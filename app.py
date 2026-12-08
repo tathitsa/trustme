@@ -1,4 +1,4 @@
-"""Andalan Kita — mempertemukan pencari tukang/pekerja informal dengan pekerja yang butuh kerja."""
+"""Andalan Kita — mempertemukan pemberi kerja dengan pencari kerja informal (ART, tukang, sopir, dll)."""
 import csv
 import io
 import json
@@ -62,7 +62,7 @@ KOTA_BY_LOWER = {k["nama"].lower(): k["nama"] for k in KOTA}
 KOTA_PROVINSI = {k["nama"]: k["provinsi"] for k in KOTA}
 
 RATE_UNITS = ["per hari", "per jam", "per bulan", "per proyek"]
-ROLE_LABELS = {"employer": "Pencari Tukang", "worker": "Pekerja / Tukang", "admin": "Administrator"}
+ROLE_LABELS = {"employer": "Pemberi Kerja", "worker": "Pencari Kerja", "admin": "Administrator"}
 PUBLIC_ROLES = ("employer", "worker")  # peran yang boleh dipilih saat daftar mandiri
 APP_STATUS_LABELS = {"pending": "Menunggu", "accepted": "Diterima", "rejected": "Ditolak"}
 JOB_STATUS_LABELS = {"open": "Dibuka", "closed": "Ditutup"}
@@ -478,7 +478,7 @@ def register():
         if "@" not in email:
             errors.append("Format email tidak valid.")
         if role not in PUBLIC_ROLES:
-            errors.append("Pilih peran: Pencari Tukang atau Pekerja.")
+            errors.append("Pilih peran: Pemberi Kerja atau Pencari Kerja.")
         if city and city_error(city):
             errors.append(city_error(city))
         city = match_city(city) or city

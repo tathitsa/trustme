@@ -23,7 +23,7 @@
 <div class="kpis">
   <a class="kpi" href="{{ url_for('admin_users') }}">
     <small>Total pengguna</small><strong>{{ s.users }}</strong>
-    <span>{{ s.employers }} pencari tukang · {{ s.workers }} pekerja{% if s.inactive %} · {{ s.inactive }} nonaktif{% endif %}</span>
+    <span>{{ s.employers }} pemberi kerja · {{ s.workers }} pencari kerja{% if s.inactive %} · {{ s.inactive }} nonaktif{% endif %}</span>
   </a>
   <a class="kpi" href="{{ url_for('admin_users', role='worker') }}">
     <small>Pekerja siap kerja</small><strong>{{ s.workers_available }}</strong>

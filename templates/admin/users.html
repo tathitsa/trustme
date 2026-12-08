@@ -3,7 +3,7 @@
 {% block title %}Kelola Pengguna{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Pengguna</h1><p class="muted">Pencari tukang, pekerja, dan administrator.</p></div>
+  <div><h1>Pengguna</h1><p class="muted">Pemberi kerja, pencari kerja, dan administrator.</p></div>
   <div class="actions">
     <a class="btn btn-ghost" href="{{ url_for('admin_export', kind='pengguna') }}">⬇ CSV</a>
     <a class="btn btn-primary" href="{{ url_for('admin_user_new') }}">+ Tambah pengguna</a>
@@ -11,7 +11,7 @@
 </div>
 
 <div class="tabs">
-  {% for key, label in [('', 'Semua'), ('worker', 'Pekerja'), ('employer', 'Pencari Tukang'), ('admin', 'Admin')] %}
+  {% for key, label in [('', 'Semua'), ('worker', 'Pencari Kerja'), ('employer', 'Pemberi Kerja'), ('admin', 'Admin')] %}
   <a class="{{ 'active' if role == key }}" href="{{ url_for('admin_users', role=key, status=status, q=q) }}">{{ label }}</a>
   {% endfor %}
 </div>

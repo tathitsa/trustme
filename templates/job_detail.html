@@ -104,7 +104,7 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="empty"><p>Belum ada pelamar. Anda juga bisa <a href="{{ url_for('workers', category=job.category, city=job.city) }}">mencari tukang {{ job.category }} di {{ job.city }}</a>.</p></div>
+<div class="empty"><p>Belum ada pelamar. Anda juga bisa <a href="{{ url_for('workers', category=job.category, city=job.city) }}">mencari pekerja {{ job.category }} di {{ job.city }}</a>.</p></div>
 {% endif %}
 {% endif %}
 {% endblock %}

@@ -1,18 +1,18 @@
 # Andalan Kita
 
-*Tukang terpercaya, kerja terlindungi.*
+*Pekerja terpercaya, kerja terlindungi.*
 
 > Sebelumnya bernama **TrustMe**. Nama teknis lama sengaja dipertahankan agar instalasi yang sudah berjalan
 > tidak terputus: file database `trustme.db`, variabel lingkungan `TRUSTME_*`, folder/repo `trustme`.
 
-Aplikasi web yang mempertemukan **pencari tukang** (pemberi kerja) dengan **pekerja informal**
+Aplikasi web yang mempertemukan **pemberi kerja** (majikan) dengan **pencari kerja** informal
 (asisten rumah tangga, tukang bangunan, tukang ledeng, tukang listrik, sopir, dll).
 
 ## Fitur
 
-- **Daftar & login** untuk dua peran: *Pencari Tukang* dan *Pekerja / Tukang*. Semua halaman
+- **Daftar & login** untuk dua peran: *Pemberi Kerja* dan *Pencari Kerja*. Semua halaman
   aplikasi hanya bisa diakses setelah login.
-- **Pencari Tukang**: pasang/ubah/tutup lowongan, lihat & cari daftar tukang, tinjau pelamar,
+- **Pemberi Kerja**: pasang/ubah/tutup lowongan, lihat & cari daftar pekerja, tinjau pelamar,
   terima atau tolak lamaran.
 - **Pekerja**: lengkapi profil (bidang, keahlian, pengalaman, tarif, status tersedia), cari
   lowongan (kata kunci, bidang, kota), lihat rekomendasi lowongan sesuai bidang, melamar dan
@@ -58,6 +58,14 @@ python3 -m venv .venv
 Buka http://127.0.0.1:5050. Database `trustme.db` dibuat otomatis.
 Port bisa diganti lewat variabel `PORT`, lokasi database lewat `TRUSTME_DB`.
 
+## Tes
+
+```bash
+.venv/bin/python tests/test_app.py
+```
+
+Memakai database sementara (data contoh), database asli tidak disentuh.
+
 ## Publikasi
 
 Panduan memasang di PythonAnywhere (gratis, penyimpanan permanen untuk SQLite): lihat [DEPLOY.md](DEPLOY.md).
@@ -79,6 +87,6 @@ Admin yang sudah login juga bisa membuat admin lain dari menu **Pengguna → Tam
 ```
 
 Membuat akun contoh dengan kata sandi `demo123`:
-admin `admin@demo.id`; pencari tukang `sari@demo.id`, `hendra@demo.id`; pekerja `budi@demo.id`, `siti@demo.id`,
+admin `admin@demo.id`; pemberi kerja `sari@demo.id`, `hendra@demo.id`; pencari kerja `budi@demo.id`, `siti@demo.id`,
 `agus@demo.id`, `dewi@demo.id`, `joko@demo.id`. Pekerja contoh juga diberi data BPJS
 (NIK fiktif berawalan `9999`) dan riwayat kerja agar laporan BPJS langsung berisi.
